@@ -1,0 +1,42 @@
+{
+    "common": {
+        "name": "Rotating card",
+        "description": "Shows its cards one at a time in the same space, changing them on a timer or by swiping",
+        "empty": "Add the cards to rotate",
+        "card_of": "Card {n} of {count}"
+    },
+    "editor": {
+        "rotation": "Rotation",
+        "interval": "Interval",
+        "effect": "Transition",
+        "hidden_cards": "Hidden cards",
+        "hidden_cards_helper": "Frozen cards update only when they are shown, which saves the device's resources",
+        "indicator_section": "Indicator",
+        "indicator": "Style",
+        "indicator_position": "Position",
+        "indicator_placement": "Placement",
+        "swipe_section": "Swiping",
+        "swipe": "Change cards by swiping",
+        "swipe_helper": "A swipe that starts on a part of a card that scrolls or pans sideways is left to the card itself",
+        "swipe_area": "Swipe area",
+        "resume_after": "Resume rotating after",
+        "resume_after_helper": "After a swipe or a tap on a dot",
+        "card_interval": "Interval for this card",
+        "card_interval_helper": "Leave empty to use the shared interval",
+        "options": {
+            "effect": { "fade": "Fade", "slide": "Slide", "none": "None" },
+            "indicator": { "dots": "Dots", "timeline": "Timeline", "none": "None" },
+            "indicator_position": { "bottom": "Bottom", "top": "Top" },
+            "indicator_placement": { "inside": "Inside the card", "outside": "Outside the card" },
+            "hidden_cards": { "live": "Live", "frozen": "Frozen" },
+            "swipe_area": {
+                "all": "Whole card",
+                "top_half": "Top half",
+                "bottom_half": "Bottom half",
+                "top_third": "Top third",
+                "middle_third": "Middle third",
+                "bottom_third": "Bottom third"
+            }
+        }
+    }
+}

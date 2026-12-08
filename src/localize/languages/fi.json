@@ -1,0 +1,42 @@
+{
+    "common": {
+        "name": "Vuorotteleva kortti",
+        "description": "Näyttää korttinsa yksi kerrallaan samassa tilassa ja vaihtaa niitä ajastetusti tai käsin pyyhkäisemällä",
+        "empty": "Lisää vuoroteltavat kortit",
+        "card_of": "Kortti {n}/{count}"
+    },
+    "editor": {
+        "rotation": "Vuorottelu",
+        "interval": "Vaihtoväli",
+        "effect": "Siirtymä",
+        "hidden_cards": "Piilossa olevat kortit",
+        "hidden_cards_helper": "Jäädytetyt kortit päivittyvät vasta näkyviin tullessaan, mikä säästää laitteen resursseja",
+        "indicator_section": "Ilmaisin",
+        "indicator": "Tyyli",
+        "indicator_position": "Sijainti",
+        "indicator_placement": "Paikka",
+        "swipe_section": "Pyyhkäisy",
+        "swipe": "Vaihda kortteja pyyhkäisemällä",
+        "swipe_helper": "Pyyhkäisy, joka alkaa sivuttain vierivästä tai liikkuvasta kortin osasta, jätetään kortille itselleen",
+        "swipe_area": "Pyyhkäisyalue",
+        "resume_after": "Jatka vuorottelua",
+        "resume_after_helper": "Pyyhkäisyn tai pisteen napauttamisen jälkeen",
+        "card_interval": "Tämän kortin vaihtoväli",
+        "card_interval_helper": "Tyhjänä käytetään yhteistä vaihtoväliä",
+        "options": {
+            "effect": { "fade": "Häivytys", "slide": "Liuku", "none": "Ei siirtymää" },
+            "indicator": { "dots": "Pisteet", "timeline": "Aikajana", "none": "Ei ilmaisinta" },
+            "indicator_position": { "bottom": "Alhaalla", "top": "Ylhäällä" },
+            "indicator_placement": { "inside": "Kortin päällä", "outside": "Kortin ulkopuolella" },
+            "hidden_cards": { "live": "Päivittyvät", "frozen": "Jäädytetyt" },
+            "swipe_area": {
+                "all": "Koko kortti",
+                "top_half": "Yläpuolisko",
+                "bottom_half": "Alapuolisko",
+                "top_third": "Ylin kolmannes",
+                "middle_third": "Keskimmäinen kolmannes",
+                "bottom_third": "Alin kolmannes"
+            }
+        }
+    }
+}
