@@ -238,7 +238,11 @@ export class RotatingCard extends LitElement {
 
     private _outside(): boolean {
         const s = this._settings;
-        return !!s && ((s.indicator !== "none" && s.placement === "outside") || (s.countdown && s.countdownPlacement === "outside"));
+        if (!s) {
+            return false;
+        }
+        const indicator = s.indicator === "dots" || (s.indicator === "timeline" && s.autoRotate);
+        return (indicator && s.placement === "outside") || (s.countdown && s.autoRotate && s.countdownPlacement === "outside");
     }
 
     protected render(): TemplateResult | typeof nothing {
@@ -308,8 +312,10 @@ export class RotatingCard extends LitElement {
         position: Settings["position"],
     ): { html: TemplateResult; kind: "timeline" | "marks" } | undefined {
         const s = this._settings!;
-        const indicator = s.indicator !== "none" && s.placement === placement && s.position === position;
-        const countdown = s.countdown && s.countdownPlacement === placement && s.countdownPosition === position;
+        // Without a rotation there is nothing to count, so the timeline and the countdown are left out.
+        const indicator =
+            s.indicator !== "none" && (s.indicator === "dots" || s.autoRotate) && s.placement === placement && s.position === position;
+        const countdown = s.countdown && s.autoRotate && s.countdownPlacement === placement && s.countdownPosition === position;
         if (!indicator && !countdown) {
             return undefined;
         }
@@ -434,6 +440,7 @@ export class RotatingCard extends LitElement {
             Date.now() < this._resumeAt ||
             !!this._drag?.sideways ||
             this._transitioning ||
+            !this._settings?.autoRotate ||
             this._editorChoice !== undefined ||
             this._visible().filter(Boolean).length < 2;
         if (held) {

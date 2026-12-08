@@ -10,6 +10,7 @@ describe("settings", () => {
     it("fill in every default", () => {
         expect(settings({ type: "custom:rotating-card", cards: [card] })).toEqual({
             cards: [card],
+            autoRotate: true,
             interval: 10,
             effect: "fade",
             transitionTime: 0.5,

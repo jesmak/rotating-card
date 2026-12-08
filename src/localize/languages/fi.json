@@ -8,6 +8,7 @@
     },
     "editor": {
         "rotation": "Vuorottelu",
+        "auto_rotate": "Vaihda kortteja automaattisesti",
         "interval": "Vaihtoväli",
         "effect": "Siirtymä",
         "transition_time": "Siirtymän kesto",

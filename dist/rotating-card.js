@@ -683,6 +683,7 @@ function settings(config) {
   });
   return {
     cards: config.cards,
+    autoRotate: config.auto_rotate !== false,
     interval: atLeast(config.interval, "interval", DEFAULT_INTERVAL, MIN_INTERVAL),
     effect: choice(config.effect, "effect", EFFECTS, "fade"),
     transitionTime: atLeast(config.transition_time, "transition_time", DEFAULT_TRANSITION_TIME, MIN_TRANSITION_TIME),
@@ -734,6 +735,7 @@ var en_default = {
   },
   editor: {
     rotation: "Rotation",
+    auto_rotate: "Change cards automatically",
     interval: "Interval",
     effect: "Transition",
     transition_time: "Transition time",
@@ -786,6 +788,7 @@ var fi_default = {
   },
   editor: {
     rotation: "Vuorottelu",
+    auto_rotate: "Vaihda kortteja automaattisesti",
     interval: "Vaihtov\xE4li",
     effect: "Siirtym\xE4",
     transition_time: "Siirtym\xE4n kesto",
@@ -864,6 +867,7 @@ function browserLanguage() {
 // src/editor.ts
 var EDITOR_SELECT_EVENT = "rotating-card-editor-select";
 var DEFAULTS = {
+  auto_rotate: true,
   interval: DEFAULT_INTERVAL,
   effect: "fade",
   transition_time: DEFAULT_TRANSITION_TIME,
@@ -902,7 +906,8 @@ function schema(viewer, data) {
       flatten: true,
       expanded: true,
       schema: [
-        seconds("interval", MIN_INTERVAL),
+        { name: "auto_rotate", selector: { boolean: {} } },
+        ...data.auto_rotate !== false ? [seconds("interval", MIN_INTERVAL)] : [],
         select("effect", EFFECTS),
         ...data.effect !== "none" ? [
           {
@@ -924,25 +929,28 @@ function schema(viewer, data) {
         ...data.indicator !== "none" ? [select("indicator_position", POSITIONS), select("indicator_placement", PLACEMENTS)] : []
       ]
     },
-    {
-      type: "expandable",
-      name: "countdown_section",
-      flatten: true,
-      schema: [
-        { name: "countdown", selector: { boolean: {} } },
-        ...data.countdown ? [
-          select("countdown_position", POSITIONS, "indicator_position"),
-          select("countdown_placement", PLACEMENTS, "indicator_placement")
-        ] : []
-      ]
-    },
+    ...data.auto_rotate !== false ? [
+      {
+        type: "expandable",
+        name: "countdown_section",
+        flatten: true,
+        schema: [
+          { name: "countdown", selector: { boolean: {} } },
+          ...data.countdown ? [
+            select("countdown_position", POSITIONS, "indicator_position"),
+            select("countdown_placement", PLACEMENTS, "indicator_placement")
+          ] : []
+        ]
+      }
+    ] : [],
     {
       type: "expandable",
       name: "swipe_section",
       flatten: true,
       schema: [
         { name: "swipe", selector: { boolean: {} } },
-        ...data.swipe ? [select("swipe_area", SWIPE_AREAS), seconds("resume_after", 0)] : []
+        ...data.swipe ? [select("swipe_area", SWIPE_AREAS)] : [],
+        ...data.swipe && data.auto_rotate !== false ? [seconds("resume_after", 0)] : []
       ]
     }
   ];
@@ -1047,15 +1055,15 @@ var RotatingCardEditor = class extends i4 {
                                       <ha-icon icon="mdi:delete"></ha-icon>
                                   </ha-icon-button>
                               </div>
-                              <ha-form
-                                  class="card-interval"
-                                  .hass=${this.hass}
-                                  .data=${{ interval: cards[selected].view_layout?.interval }}
-                                  .schema=${[{ name: "interval", selector: { number: { min: MIN_INTERVAL, step: 1, mode: "box", unit_of_measurement: "s" } } }]}
-                                  .computeLabel=${() => translate(viewer, "editor.card_interval")}
-                                  .computeHelper=${() => translate(viewer, "editor.card_interval_helper")}
-                                  @value-changed=${this._cardIntervalChanged}
-                              ></ha-form>
+                              ${this._config.auto_rotate === false ? A : b2`<ha-form
+                                            class="card-interval"
+                                            .hass=${this.hass}
+                                            .data=${{ interval: cards[selected].view_layout?.interval }}
+                                            .schema=${[{ name: "interval", selector: { number: { min: MIN_INTERVAL, step: 1, mode: "box", unit_of_measurement: "s" } } }]}
+                                            .computeLabel=${() => translate(viewer, "editor.card_interval")}
+                                            .computeHelper=${() => translate(viewer, "editor.card_interval_helper")}
+                                            @value-changed=${this._cardIntervalChanged}
+                                        ></ha-form>`}
                               ${i6(
       this._key(selected),
       b2`<hui-card-element-editor
@@ -1547,7 +1555,11 @@ var RotatingCard = class extends i4 {
   }
   _outside() {
     const s4 = this._settings;
-    return !!s4 && (s4.indicator !== "none" && s4.placement === "outside" || s4.countdown && s4.countdownPlacement === "outside");
+    if (!s4) {
+      return false;
+    }
+    const indicator = s4.indicator === "dots" || s4.indicator === "timeline" && s4.autoRotate;
+    return indicator && s4.placement === "outside" || s4.countdown && s4.autoRotate && s4.countdownPlacement === "outside";
   }
   render() {
     const s4 = this._settings;
@@ -1607,8 +1619,8 @@ var RotatingCard = class extends i4 {
    */
   _spot(visible, placement, position) {
     const s4 = this._settings;
-    const indicator = s4.indicator !== "none" && s4.placement === placement && s4.position === position;
-    const countdown = s4.countdown && s4.countdownPlacement === placement && s4.countdownPosition === position;
+    const indicator = s4.indicator !== "none" && (s4.indicator === "dots" || s4.autoRotate) && s4.placement === placement && s4.position === position;
+    const countdown = s4.countdown && s4.autoRotate && s4.countdownPlacement === placement && s4.countdownPosition === position;
     if (!indicator && !countdown) {
       return void 0;
     }
@@ -1712,7 +1724,7 @@ var RotatingCard = class extends i4 {
     if (restart) {
       this._remaining = void 0;
     }
-    const held = !this.isConnected || document.visibilityState === "hidden" || Date.now() < this._resumeAt || !!this._drag?.sideways || this._transitioning || this._editorChoice !== void 0 || this._visible().filter(Boolean).length < 2;
+    const held = !this.isConnected || document.visibilityState === "hidden" || Date.now() < this._resumeAt || !!this._drag?.sideways || this._transitioning || !this._settings?.autoRotate || this._editorChoice !== void 0 || this._visible().filter(Boolean).length < 2;
     if (held) {
       this._pause();
       return;

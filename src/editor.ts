@@ -36,6 +36,7 @@ interface Hass {
 
 /** The settings left out of the config while they have their default value, so it stays short. */
 export const DEFAULTS: Record<string, unknown> = {
+    auto_rotate: true,
     interval: DEFAULT_INTERVAL,
     effect: "fade",
     transition_time: DEFAULT_TRANSITION_TIME,
@@ -77,7 +78,8 @@ function schema(viewer: string, data: FormData) {
             flatten: true,
             expanded: true,
             schema: [
-                seconds("interval", MIN_INTERVAL),
+                { name: "auto_rotate", selector: { boolean: {} } },
+                ...(data.auto_rotate !== false ? [seconds("interval", MIN_INTERVAL)] : []),
                 select("effect", EFFECTS),
                 ...(data.effect !== "none"
                     ? [
@@ -101,27 +103,32 @@ function schema(viewer: string, data: FormData) {
                 ...(data.indicator !== "none" ? [select("indicator_position", POSITIONS), select("indicator_placement", PLACEMENTS)] : []),
             ],
         },
-        {
-            type: "expandable",
-            name: "countdown_section",
-            flatten: true,
-            schema: [
-                { name: "countdown", selector: { boolean: {} } },
-                ...(data.countdown
-                    ? [
-                          select("countdown_position", POSITIONS, "indicator_position"),
-                          select("countdown_placement", PLACEMENTS, "indicator_placement"),
-                      ]
-                    : []),
-            ],
-        },
+        ...(data.auto_rotate !== false
+            ? [
+                  {
+                      type: "expandable",
+                      name: "countdown_section",
+                      flatten: true,
+                      schema: [
+                          { name: "countdown", selector: { boolean: {} } },
+                          ...(data.countdown
+                              ? [
+                                    select("countdown_position", POSITIONS, "indicator_position"),
+                                    select("countdown_placement", PLACEMENTS, "indicator_placement"),
+                                ]
+                              : []),
+                      ],
+                  },
+              ]
+            : []),
         {
             type: "expandable",
             name: "swipe_section",
             flatten: true,
             schema: [
                 { name: "swipe", selector: { boolean: {} } },
-                ...(data.swipe ? [select("swipe_area", SWIPE_AREAS), seconds("resume_after", 0)] : []),
+                ...(data.swipe ? [select("swipe_area", SWIPE_AREAS)] : []),
+                ...(data.swipe && data.auto_rotate !== false ? [seconds("resume_after", 0)] : []),
             ],
         },
     ];
@@ -243,15 +250,19 @@ export class RotatingCardEditor extends LitElement {
                                       <ha-icon icon="mdi:delete"></ha-icon>
                                   </ha-icon-button>
                               </div>
-                              <ha-form
-                                  class="card-interval"
-                                  .hass=${this.hass}
-                                  .data=${{ interval: cards[selected].view_layout?.interval }}
-                                  .schema=${[{ name: "interval", selector: { number: { min: MIN_INTERVAL, step: 1, mode: "box", unit_of_measurement: "s" } } }]}
-                                  .computeLabel=${() => translate(viewer, "editor.card_interval")}
-                                  .computeHelper=${() => translate(viewer, "editor.card_interval_helper")}
-                                  @value-changed=${this._cardIntervalChanged}
-                              ></ha-form>
+                              ${
+                                  this._config.auto_rotate === false
+                                      ? nothing
+                                      : html`<ha-form
+                                            class="card-interval"
+                                            .hass=${this.hass}
+                                            .data=${{ interval: cards[selected].view_layout?.interval }}
+                                            .schema=${[{ name: "interval", selector: { number: { min: MIN_INTERVAL, step: 1, mode: "box", unit_of_measurement: "s" } } }]}
+                                            .computeLabel=${() => translate(viewer, "editor.card_interval")}
+                                            .computeHelper=${() => translate(viewer, "editor.card_interval_helper")}
+                                            @value-changed=${this._cardIntervalChanged}
+                                        ></ha-form>`
+                              }
                               ${keyed(
                                   this._key(selected),
                                   html`<hui-card-element-editor

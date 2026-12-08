@@ -45,24 +45,25 @@ works as it does anywhere else, its visibility conditions included.
 
 Every option but `height` is in the visual editor.
 
-| Name                  | Type    | Description                                                                                                              | Default  |
-| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ | -------- |
-| `cards`               | list    | The cards to rotate, each as you would write it in a stack                                                               | required |
-| `interval`            | number  | Seconds each card is shown, at least 1                                                                                   | `10`     |
-| `effect`              | string  | How one card changes to the next, `fade`, `slide` or `none`                                                              | `fade`   |
-| `transition_time`     | number  | Seconds a fade or a slide takes, at least 0.1                                                                            | `0.5`    |
-| `slide_direction`     | string  | Which way the cards move as the next one slides in, `left`, `right`, `up` or `down`. Going back moves them the other way | `left`   |
-| `hidden_cards`        | string  | `live` keeps every card up to date while it is hidden, `frozen` updates a card only while it shows                       | `live`   |
-| `indicator`           | string  | What shows which card is on, `dots`, `timeline` (a line that fills until the next change) or `none`                      | `dots`   |
-| `indicator_position`  | string  | `bottom` or `top`                                                                                                        | `bottom` |
-| `indicator_placement` | string  | `inside` draws the indicator over the card, `outside` in a strip of its own under or above it                            | `inside` |
-| `countdown`           | boolean | Show the seconds until the next card                                                                                     | `false`  |
-| `countdown_position`  | string  | `bottom` or `top`                                                                                                        | `bottom` |
-| `countdown_placement` | string  | `inside` draws the countdown over the card, `outside` in a strip of its own under or above it                            | `inside` |
-| `swipe`               | boolean | Change cards by swiping, and by tapping a dot                                                                            | `false`  |
-| `swipe_area`          | string  | Where on the card a swipe may start, `all`, `top_half`, `bottom_half`, `top_third`, `middle_third` or `bottom_third`     | `all`    |
-| `resume_after`        | number  | Seconds the rotation waits after a swipe or a tap on a dot before it goes on                                             | `30`     |
-| `height`              | number  | The card's height in pixels. A sections view gives it the whole rows this rounds up to. YAML only                        |          |
+| Name                  | Type    | Description                                                                                                                           | Default  |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `cards`               | list    | The cards to rotate, each as you would write it in a stack                                                                            | required |
+| `auto_rotate`         | boolean | Change the cards on a timer. Off, they change only by swiping, a dot or an arrow key, and the timeline and the countdown are left out | `true`   |
+| `interval`            | number  | Seconds each card is shown, at least 1                                                                                                | `10`     |
+| `effect`              | string  | How one card changes to the next, `fade`, `slide` or `none`                                                                           | `fade`   |
+| `transition_time`     | number  | Seconds a fade or a slide takes, at least 0.1                                                                                         | `0.5`    |
+| `slide_direction`     | string  | Which way the cards move as the next one slides in, `left`, `right`, `up` or `down`. Going back moves them the other way              | `left`   |
+| `hidden_cards`        | string  | `live` keeps every card up to date while it is hidden, `frozen` updates a card only while it shows                                    | `live`   |
+| `indicator`           | string  | What shows which card is on, `dots`, `timeline` (a line that fills until the next change) or `none`                                   | `dots`   |
+| `indicator_position`  | string  | `bottom` or `top`                                                                                                                     | `bottom` |
+| `indicator_placement` | string  | `inside` draws the indicator over the card, `outside` in a strip of its own under or above it                                         | `inside` |
+| `countdown`           | boolean | Show the seconds until the next card                                                                                                  | `false`  |
+| `countdown_position`  | string  | `bottom` or `top`                                                                                                                     | `bottom` |
+| `countdown_placement` | string  | `inside` draws the countdown over the card, `outside` in a strip of its own under or above it                                         | `inside` |
+| `swipe`               | boolean | Change cards by swiping, and by tapping a dot                                                                                         | `false`  |
+| `swipe_area`          | string  | Where on the card a swipe may start, `all`, `top_half`, `bottom_half`, `top_third`, `middle_third` or `bottom_third`                  | `all`    |
+| `resume_after`        | number  | Seconds the rotation waits after a swipe or a tap on a dot before it goes on                                                          | `30`     |
+| `height`              | number  | The card's height in pixels. A sections view gives it the whole rows this rounds up to. YAML only                                     |          |
 
 A card in `cards` can have an interval of its own, in seconds, under `view_layout`. It is the one key Home Assistant
 lets every card carry for whatever holds it, so the card's own options and its visual editor are left alone.

@@ -25,6 +25,8 @@ export interface ChildConfig {
 export interface RotatingCardConfig {
     type: string;
     cards: ChildConfig[];
+    /** Off, the cards change only when someone swipes, taps a dot or presses an arrow key. */
+    auto_rotate?: boolean;
     interval?: number;
     effect?: Effect;
     /** Seconds a fade or a slide takes. */
@@ -49,6 +51,7 @@ export interface RotatingCardConfig {
 /** The config with every default filled in. */
 export interface Settings {
     cards: ChildConfig[];
+    autoRotate: boolean;
     interval: number;
     effect: Effect;
     transitionTime: number;
@@ -86,6 +89,7 @@ export function settings(config: RotatingCardConfig): Settings {
     });
     return {
         cards: config.cards,
+        autoRotate: config.auto_rotate !== false,
         interval: atLeast(config.interval, "interval", DEFAULT_INTERVAL, MIN_INTERVAL),
         effect: choice(config.effect, "effect", EFFECTS, "fade"),
         transitionTime: atLeast(config.transition_time, "transition_time", DEFAULT_TRANSITION_TIME, MIN_TRANSITION_TIME),

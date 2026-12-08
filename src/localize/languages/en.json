@@ -8,6 +8,7 @@
     },
     "editor": {
         "rotation": "Rotation",
+        "auto_rotate": "Change cards automatically",
         "interval": "Interval",
         "effect": "Transition",
         "transition_time": "Transition time",

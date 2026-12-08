@@ -314,6 +314,35 @@ describe("the transition", () => {
     });
 });
 
+describe("without automatic changes", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => {
+        vi.useRealTimers();
+        document.body.replaceChildren();
+    });
+
+    it("stays on its card, and leaves out what would count the time", async () => {
+        const element = await mount({ auto_rotate: false, countdown: true });
+        await tick(element, 60000);
+        expect(active(element)).toBe(0);
+        expect(element.shadowRoot!.querySelector(".countdown")).toBeNull();
+        expect(element.shadowRoot!.querySelector(".dots")).not.toBeNull();
+        const timeline = await mount({ auto_rotate: false, indicator: "timeline", indicator_placement: "outside" });
+        expect(timeline.shadowRoot!.querySelector(".timeline")).toBeNull();
+        expect(timeline.getGridOptions()).toMatchObject({ rows: 4 });
+    });
+
+    it("still changes the card at a tapped dot, and stays there", async () => {
+        const element = await mount({ auto_rotate: false, swipe: true, resume_after: 0 });
+        element.shadowRoot!.querySelectorAll<HTMLElement>(".dot")[2].click();
+        await element.updateComplete;
+        expect(active(element)).toBe(2);
+        await endTransition(element, 2, "opacity");
+        await tick(element, 60000);
+        expect(active(element)).toBe(2);
+    });
+});
+
 describe("the countdown", () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => {
