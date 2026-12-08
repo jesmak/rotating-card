@@ -12,8 +12,9 @@ declare const __CARD_VERSION__: string;
 const CARD_VERSION = __CARD_VERSION__;
 
 /** How long a timed change and the end of a swipe take, in milliseconds. */
-const TRANSITION_MS = 500;
 const SETTLE_MS = 250;
+/** How long past its time a transition may run before the card stops waiting for the browser to end it. */
+const TRANSITION_GRACE_MS = 2000;
 
 /** Home Assistant's own card wrapper, the one its stacks use: it creates the card and handles its visibility. */
 export interface HuiCard extends HTMLElement {
@@ -39,6 +40,19 @@ export interface GridOptions {
  * config before or after the editor tells which card is chosen. The cards are compared as JSON, so only the preview of
  * the card being edited follows it.
  */
+// The countdown animates a number and shows a whole number worked out from it, which needs both properties registered.
+// An @property rule in a shadow root does nothing, so they are registered for the page, once.
+for (const [name, syntax] of [
+    ["--rotating-card-progress", "<number>"],
+    ["--rotating-card-seconds", "<integer>"],
+]) {
+    try {
+        window.CSS?.registerProperty?.({ name, syntax, inherits: false, initialValue: "0" });
+    } catch {
+        // Already registered by another copy of the card.
+    }
+}
+
 let editorChoice: { cards: string; index: number } | undefined;
 // Stored here rather than by a card, as the editor may choose while Home Assistant has no preview made yet.
 window.addEventListener(EDITOR_SELECT_EVENT, (event) => {
@@ -76,6 +90,9 @@ export class RotatingCard extends LitElement {
     @state() private _paused = false;
     /** Counts the timer's starts and stops, so the timeline is drawn afresh at each with what is left. */
     @state() private _runs = 0;
+    /** While cards fade, slide or follow a finger, the timeline is hidden, as its track would cross the gap between them. */
+    @state() private _transitioning = false;
+    private _stopListening?: () => void;
 
     private _cards: HuiCard[] = [];
     private _cardsJson = "";
@@ -221,7 +238,7 @@ export class RotatingCard extends LitElement {
 
     private _outside(): boolean {
         const s = this._settings;
-        return !!s && s.indicator !== "none" && s.placement === "outside";
+        return !!s && ((s.indicator !== "none" && s.placement === "outside") || (s.countdown && s.countdownPlacement === "outside"));
     }
 
     protected render(): TemplateResult | typeof nothing {
@@ -234,8 +251,20 @@ export class RotatingCard extends LitElement {
         }
         const visible = this._visible();
         const shown = visible.filter(Boolean).length;
-        const indicator = s.indicator !== "none" && shown > 1 ? this._indicator(visible) : nothing;
-        const outside = s.placement === "outside";
+        const spot = (placement: Settings["placement"], position: Settings["position"]) =>
+            shown > 1 ? this._spot(visible, placement, position) : undefined;
+        const strip = (position: Settings["position"]) => {
+            const content = spot("outside", position);
+            return content ? html`<div class=${`strip ${position}`}>${content.html}</div>` : nothing;
+        };
+        const overlay = (position: Settings["position"]) => {
+            const content = spot("inside", position);
+            return content
+                ? html`<div class=${classMap({ overlay: true, [`at-${position}`]: true, [`with-${content.kind}`]: true })}>
+                      ${content.html}
+                  </div>`
+                : nothing;
+        };
         const height = s.height && this.layout !== "grid" ? `${s.height}px` : "";
         return html`
             <div
@@ -247,8 +276,12 @@ export class RotatingCard extends LitElement {
                 @pointercancel=${this._onPointerCancel}
                 @click=${this._swallowDragClick}
             >
-                ${outside && s.position === "top" ? html`<div class="strip top">${indicator}</div>` : nothing}
-                <div class=${classMap({ stage: true, [`effect-${s.effect}`]: true })} @card-visibility-changed=${this._onCardVisibility}>
+                ${strip("top")}
+                <div
+                    class=${classMap({ stage: true, [`effect-${s.effect}`]: true })}
+                    style=${`--rotating-card-transition: ${s.transitionTime * 1000}ms`}
+                    @card-visibility-changed=${this._onCardVisibility}
+                >
                     ${this._cards.map(
                         (card, index) =>
                             html`<div
@@ -258,11 +291,62 @@ export class RotatingCard extends LitElement {
                                 ${card}
                             </div>`,
                     )}
-                    ${outside ? nothing : html`<div class=${classMap({ overlay: true, [`at-${s.position}`]: true, [`with-${s.indicator}`]: true })}>${indicator}</div>`}
+                    ${overlay("top")} ${overlay("bottom")}
                 </div>
-                ${outside && s.position === "bottom" ? html`<div class="strip bottom">${indicator}</div>` : nothing}
+                ${strip("bottom")}
             </div>
         `;
+    }
+
+    /**
+     * What goes in one spot by the card's edge, the indicator, the countdown or both. Its kind names the timeline when
+     * the spot has one, as the timeline runs along the very edge where the rest keeps off it.
+     */
+    private _spot(
+        visible: boolean[],
+        placement: Settings["placement"],
+        position: Settings["position"],
+    ): { html: TemplateResult; kind: "timeline" | "marks" } | undefined {
+        const s = this._settings!;
+        const indicator = s.indicator !== "none" && s.placement === placement && s.position === position;
+        const countdown = s.countdown && s.countdownPlacement === placement && s.countdownPosition === position;
+        if (!indicator && !countdown) {
+            return undefined;
+        }
+        const seconds = countdown ? this._countdown() : nothing;
+        const timeline = indicator && s.indicator === "timeline";
+        return {
+            kind: timeline ? "timeline" : "marks",
+            html: html`<div class=${classMap({ group: true, [`at-${position}`]: true, "with-timeline": timeline })}>
+                ${indicator ? this._indicator(visible) : nothing}${seconds}
+            </div>`,
+        };
+    }
+
+    /**
+     * The seconds left, counted by a stepped animation on the browser's own clock, the timeline's, as a timer of the
+     * card's own drifts on a busy page. It ends on 0, which shows until the next card has come in.
+     */
+    private _countdown(): TemplateResult {
+        const s = this._settings!;
+        const [before, after] = this._text("common.seconds_left").split("{n}");
+        if (this._transitioning) {
+            return html`<span class="countdown" aria-hidden="true">${before}0${after}</span>`;
+        }
+        const duration = cardInterval(s.cards[this._active], s.interval) * 1000;
+        const elapsed = duration - (this._remaining ?? duration);
+        const from = Math.ceil(duration / 1000);
+        // Whole seconds, so an interval that isn't one starts its first second short and still ends on 0 with the card.
+        const delay = -(from * 1000 - duration) - elapsed;
+        return html`<span class="countdown" aria-hidden="true"
+            >${before}${keyed(
+                `${this._cycle}-${this._runs}`,
+                html`<span
+                    class=${classMap({ "countdown-value": true, paused: this._paused })}
+                    style=${`--rotating-card-from:${from};animation-duration:${from * 1000}ms;animation-delay:${delay}ms;animation-timing-function:steps(${from})`}
+                ></span>`,
+            )}${after}</span
+        >`;
     }
 
     private _indicator(visible: boolean[]): TemplateResult {
@@ -270,7 +354,7 @@ export class RotatingCard extends LitElement {
         if (s.indicator === "timeline") {
             const duration = cardInterval(s.cards[this._active], s.interval) * 1000;
             const elapsed = duration - (this._remaining ?? duration);
-            return html`<div class="timeline">
+            return html`<div class=${classMap({ timeline: true, hidden: this._transitioning })}>
                 ${keyed(
                     `${this._cycle}-${this._runs}`,
                     html`<div
@@ -349,6 +433,7 @@ export class RotatingCard extends LitElement {
             document.visibilityState === "hidden" ||
             Date.now() < this._resumeAt ||
             !!this._drag?.sideways ||
+            this._transitioning ||
             this._editorChoice !== undefined ||
             this._visible().filter(Boolean).length < 2;
         if (held) {
@@ -385,6 +470,13 @@ export class RotatingCard extends LitElement {
         if (!s) {
             return;
         }
+        // The change waits for the timeline to end, which a busy page may have started later than the timer.
+        const left = this._timelineLeft();
+        if (left > 0) {
+            this._dueAt = Date.now() + left;
+            this._timer = window.setTimeout(() => this._advance(), left);
+            return;
+        }
         // A frozen card's visibility conditions are checked with the current state before it is passed over.
         if (s.hiddenCards === "frozen") {
             this._cards.forEach((card) => (card.hass = this.hass));
@@ -402,14 +494,20 @@ export class RotatingCard extends LitElement {
         const from = this._active;
         this._cards[target].hass = this.hass;
         this._finishSlide();
-        if (effect === "slide" && !reducedMotion()) {
-            this._slide(from, target, step);
+        if (effect !== "none" && !reducedMotion()) {
+            if (effect === "slide") {
+                this._slide(from, target, step, this._settings!);
+            } else {
+                const incoming = this.renderRoot.querySelectorAll<HTMLElement>(".slide")[target];
+                this._awaitTransition(incoming, "opacity", this._settings!.transitionTime * 1000);
+            }
         }
         this._active = target;
         this._cycle++;
     }
 
-    private _slide(from: number, target: number, step: 1 | -1): void {
+    /** Slides `target` in. A step forward moves the cards the configured way, a step back the other way. */
+    private _slide(from: number, target: number, step: 1 | -1, s: Settings): void {
         const slides = this.renderRoot.querySelectorAll<HTMLElement>(".slide");
         const incoming = slides[target];
         const outgoing = slides[from];
@@ -423,20 +521,69 @@ export class RotatingCard extends LitElement {
             slide.style.visibility = "visible";
             slide.style.opacity = "1";
         }
-        incoming.style.transform = `translateX(${step * 100}%)`;
+        const axis = s.direction === "left" || s.direction === "right" ? "X" : "Y";
+        const fromSide = (s.direction === "left" || s.direction === "up" ? 1 : -1) * step;
+        const ms = s.transitionTime * 1000;
+        const gap = this._gap();
+        const away = (side: number) => `translate${axis}(calc(${side * 100}% ${side < 0 ? "-" : "+"} ${gap}px))`;
+        incoming.style.transform = away(fromSide);
         incoming.getBoundingClientRect();
         for (const slide of [incoming, outgoing]) {
-            slide.style.transition = `transform ${TRANSITION_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`;
+            slide.style.transition = `transform ${ms}ms cubic-bezier(0.4, 0, 0.2, 1)`;
         }
-        incoming.style.transform = "translateX(0)";
-        outgoing.style.transform = `translateX(${-step * 100}%)`;
-        this._settle = window.setTimeout(() => this._finishSlide(), TRANSITION_MS);
+        incoming.style.transform = `translate${axis}(0)`;
+        outgoing.style.transform = away(-fromSide);
+        this._awaitTransition(incoming, "transform", ms);
+    }
+
+    /**
+     * Holds the rotation and hides the timeline until the browser ends the transition of `property` on `slide`. A timer of
+     * its own would drift from the transition on a busy page, which starts the transition late and fires the timer late.
+     */
+    private _awaitTransition(slide: HTMLElement | undefined, property: string, ms: number): void {
+        this._transitioning = true;
+        const done = (): void => {
+            this._finishSlide();
+            this._schedule();
+        };
+        const listener = (event: TransitionEvent): void => {
+            if (event.target === slide && event.propertyName === property) {
+                done();
+            }
+        };
+        slide?.addEventListener("transitionend", listener);
+        this._stopListening = () => slide?.removeEventListener("transitionend", listener);
+        // A transition the browser drops, as it does for one that hides meanwhile, never ends otherwise.
+        this._settle = window.setTimeout(done, ms + TRANSITION_GRACE_MS);
+    }
+
+    /** What is left of the timeline's or the countdown's run, in milliseconds, or 0 when neither is running. */
+    private _timelineLeft(): number {
+        const runs = [...this.renderRoot.querySelectorAll<HTMLElement>(".fill, .countdown-value")].map((element) => {
+            const animation = element.getAnimations?.()[0];
+            if (!animation || animation.playState !== "running") {
+                return 0;
+            }
+            const timing = animation.effect?.getComputedTiming();
+            return Number(timing?.endTime ?? 0) - Number(timing?.localTime ?? 0);
+        });
+        const left = Math.max(0, ...runs);
+        return left > 16 ? left : 0;
+    }
+
+    /** The space between sliding cards, the theme's gap between a stack's cards. */
+    private _gap(): number {
+        const stage = this._stage();
+        return (stage && parseFloat(getComputedStyle(stage).getPropertyValue("--stack-card-gap"))) || 8;
     }
 
     /** Ends a slide or a swipe at once, leaving the slides to their classes. */
     private _finishSlide(): void {
         window.clearTimeout(this._settle);
         this._settle = undefined;
+        this._stopListening?.();
+        this._stopListening = undefined;
+        this._transitioning = false;
         // The slides take their classes' look at once: a fade would otherwise replay from where the slide left off.
         const slides = [...this.renderRoot.querySelectorAll<HTMLElement>(".slide")];
         slides.forEach((slide) => {
@@ -563,6 +710,7 @@ export class RotatingCard extends LitElement {
             this._finishSlide();
             (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
             this._stage()?.classList.add("moving", "dragging");
+            this._transitioning = true;
             this._schedule();
         }
         drag.dx = dx;
@@ -585,7 +733,7 @@ export class RotatingCard extends LitElement {
             slide.style.opacity = "1";
         }
         current.style.transform = `translateX(${dx}px)`;
-        next.style.transform = `translateX(${dx + step * width}px)`;
+        next.style.transform = `translateX(${dx + step * (width + this._gap())}px)`;
     };
 
     private _onPointerUp = (event: PointerEvent): void => {
@@ -609,15 +757,16 @@ export class RotatingCard extends LitElement {
         for (const slide of [current, next]) {
             slide.style.transition = `transform ${SETTLE_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`;
         }
-        current.style.transform = commit ? `translateX(${-step * width}px)` : "translateX(0)";
-        next.style.transform = commit ? "translateX(0)" : `translateX(${step * width}px)`;
+        const span = width + this._gap();
+        current.style.transform = commit ? `translateX(${-step * span}px)` : "translateX(0)";
+        next.style.transform = commit ? "translateX(0)" : `translateX(${step * span}px)`;
         // The new card is the active one at once, so the rotation goes on with its interval. The slides' inline styles
         // hold them where the drag left them until the settle ends.
         if (commit) {
             this._active = drag.neighbour;
             this._cycle++;
         }
-        this._settle = window.setTimeout(() => this._finishSlide(), SETTLE_MS);
+        this._awaitTransition(commit ? next : current, "transform", SETTLE_MS);
         this._holdAfterTouch();
     };
 
@@ -687,12 +836,12 @@ export class RotatingCard extends LitElement {
         }
         .effect-fade .slide {
             transition:
-                opacity ${TRANSITION_MS}ms ease,
-                visibility 0s linear ${TRANSITION_MS}ms;
+                opacity var(--rotating-card-transition) ease,
+                visibility 0s linear var(--rotating-card-transition);
         }
         .effect-fade .slide.active {
             transition:
-                opacity ${TRANSITION_MS}ms ease,
+                opacity var(--rotating-card-transition) ease,
                 visibility 0s;
         }
 
@@ -709,11 +858,18 @@ export class RotatingCard extends LitElement {
         .overlay.at-top {
             align-items: flex-start;
         }
-        .overlay.with-dots.at-bottom {
-            padding-bottom: 8px;
+        .overlay.with-marks.at-bottom {
+            padding-bottom: 4px;
         }
-        .overlay.with-dots.at-top {
-            padding-top: 8px;
+        .overlay.with-marks.at-top {
+            padding-top: 4px;
+        }
+        /* Over the card, the dots and the countdown sit on its own background, so they read over whatever is there. */
+        .overlay .group:not(.with-timeline),
+        .overlay .group.with-timeline .countdown {
+            padding: 4px 8px;
+            border-radius: 11px;
+            background: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #fff)) 85%, transparent);
         }
         /* The timeline runs along the card's own edge, inside its corners. */
         .overlay.with-timeline {
@@ -731,8 +887,54 @@ export class RotatingCard extends LitElement {
         .strip.top {
             padding-bottom: 8px;
         }
-        .strip:empty {
-            display: none;
+
+        /* The indicator and the countdown in one spot. The timeline keeps to the edge, and the seconds keep off it. */
+        .group {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        .group.with-timeline {
+            width: 100%;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .strip .group.with-timeline {
+            gap: 5px;
+        }
+        .group.with-timeline.at-bottom {
+            flex-direction: column-reverse;
+        }
+        .countdown {
+            font-size: 12px;
+            line-height: 14px;
+            color: var(--secondary-text-color);
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+        /* The animation runs a progress from 0 to 1 in whole-second steps, and the seconds are worked out from it. Firefox
+           doesn't animate a value given in keyframes with var(), so the keyframes hold only plain numbers. */
+        .countdown-value {
+            animation-name: rotating-card-count;
+            animation-fill-mode: both;
+            --rotating-card-seconds: calc(var(--rotating-card-from) * (1 - var(--rotating-card-progress)));
+            counter-reset: rotating-card-seconds var(--rotating-card-seconds);
+        }
+        .countdown-value::after {
+            content: counter(rotating-card-seconds);
+        }
+        .countdown-value.paused {
+            animation-play-state: paused;
+        }
+        @keyframes rotating-card-count {
+            from {
+                --rotating-card-progress: 0;
+            }
+            to {
+                --rotating-card-progress: 1;
+            }
         }
 
         .dots {
@@ -785,6 +987,9 @@ export class RotatingCard extends LitElement {
             width: 100%;
             height: 3px;
             background: color-mix(in srgb, var(--secondary-text-color) 15%, transparent);
+        }
+        .timeline.hidden {
+            visibility: hidden;
         }
         .strip .timeline {
             border-radius: 2px;

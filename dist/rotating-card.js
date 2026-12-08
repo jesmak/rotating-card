@@ -661,6 +661,7 @@ var i6 = e5(class extends i5 {
 
 // src/config.ts
 var EFFECTS = ["fade", "slide", "none"];
+var DIRECTIONS = ["left", "right", "up", "down"];
 var INDICATORS = ["dots", "timeline", "none"];
 var POSITIONS = ["bottom", "top"];
 var PLACEMENTS = ["inside", "outside"];
@@ -668,6 +669,8 @@ var HIDDEN_CARDS = ["live", "frozen"];
 var SWIPE_AREAS = ["all", "top_half", "bottom_half", "top_third", "middle_third", "bottom_third"];
 var DEFAULT_INTERVAL = 10;
 var DEFAULT_RESUME_AFTER = 30;
+var DEFAULT_TRANSITION_TIME = 0.5;
+var MIN_TRANSITION_TIME = 0.1;
 var MIN_INTERVAL = 1;
 function settings(config) {
   if (!config || !Array.isArray(config.cards)) {
@@ -682,9 +685,14 @@ function settings(config) {
     cards: config.cards,
     interval: atLeast(config.interval, "interval", DEFAULT_INTERVAL, MIN_INTERVAL),
     effect: choice(config.effect, "effect", EFFECTS, "fade"),
+    transitionTime: atLeast(config.transition_time, "transition_time", DEFAULT_TRANSITION_TIME, MIN_TRANSITION_TIME),
+    direction: choice(config.slide_direction, "slide_direction", DIRECTIONS, "left"),
     indicator: choice(config.indicator, "indicator", INDICATORS, "dots"),
     position: choice(config.indicator_position, "indicator_position", POSITIONS, "bottom"),
     placement: choice(config.indicator_placement, "indicator_placement", PLACEMENTS, "inside"),
+    countdown: config.countdown === true,
+    countdownPosition: choice(config.countdown_position, "countdown_position", POSITIONS, "bottom"),
+    countdownPlacement: choice(config.countdown_placement, "countdown_placement", PLACEMENTS, "inside"),
     hiddenCards: choice(config.hidden_cards, "hidden_cards", HIDDEN_CARDS, "live"),
     swipe: config.swipe === true,
     swipeArea: choice(config.swipe_area, "swipe_area", SWIPE_AREAS, "all"),
@@ -721,18 +729,25 @@ var en_default = {
     name: "Rotating card",
     description: "Shows its cards one at a time in the same space, changing them on a timer or by swiping",
     empty: "Add the cards to rotate",
-    card_of: "Card {n} of {count}"
+    card_of: "Card {n} of {count}",
+    seconds_left: "{n} s"
   },
   editor: {
     rotation: "Rotation",
     interval: "Interval",
     effect: "Transition",
+    transition_time: "Transition time",
+    slide_direction: "Slide direction",
     hidden_cards: "Hidden cards",
     hidden_cards_helper: "Frozen cards update only when they are shown, which saves the device's resources",
     indicator_section: "Indicator",
     indicator: "Style",
     indicator_position: "Position",
     indicator_placement: "Placement",
+    countdown_section: "Countdown",
+    countdown: "Show the seconds until the next card",
+    countdown_position: "Position",
+    countdown_placement: "Placement",
     swipe_section: "Swiping",
     swipe: "Change cards by swiping",
     swipe_helper: "A swipe that starts on a part of a card that scrolls or pans sideways is left to the card itself",
@@ -743,6 +758,7 @@ var en_default = {
     card_interval_helper: "Leave empty to use the shared interval",
     options: {
       effect: { fade: "Fade", slide: "Slide", none: "None" },
+      slide_direction: { left: "Left", right: "Right", up: "Up", down: "Down" },
       indicator: { dots: "Dots", timeline: "Timeline", none: "None" },
       indicator_position: { bottom: "Bottom", top: "Top" },
       indicator_placement: { inside: "Inside the card", outside: "Outside the card" },
@@ -765,18 +781,25 @@ var fi_default = {
     name: "Vuorotteleva kortti",
     description: "N\xE4ytt\xE4\xE4 korttinsa yksi kerrallaan samassa tilassa ja vaihtaa niit\xE4 ajastetusti tai k\xE4sin pyyhk\xE4isem\xE4ll\xE4",
     empty: "Lis\xE4\xE4 vuoroteltavat kortit",
-    card_of: "Kortti {n}/{count}"
+    card_of: "Kortti {n}/{count}",
+    seconds_left: "{n} s"
   },
   editor: {
     rotation: "Vuorottelu",
     interval: "Vaihtov\xE4li",
     effect: "Siirtym\xE4",
+    transition_time: "Siirtym\xE4n kesto",
+    slide_direction: "Liukusuunta",
     hidden_cards: "Piilossa olevat kortit",
     hidden_cards_helper: "J\xE4\xE4dytetyt kortit p\xE4ivittyv\xE4t vasta n\xE4kyviin tullessaan, mik\xE4 s\xE4\xE4st\xE4\xE4 laitteen resursseja",
     indicator_section: "Ilmaisin",
     indicator: "Tyyli",
     indicator_position: "Sijainti",
     indicator_placement: "Paikka",
+    countdown_section: "L\xE4ht\xF6laskenta",
+    countdown: "N\xE4yt\xE4 sekunnit seuraavaan korttiin",
+    countdown_position: "Sijainti",
+    countdown_placement: "Paikka",
     swipe_section: "Pyyhk\xE4isy",
     swipe: "Vaihda kortteja pyyhk\xE4isem\xE4ll\xE4",
     swipe_helper: "Pyyhk\xE4isy, joka alkaa sivuttain vieriv\xE4st\xE4 tai liikkuvasta kortin osasta, j\xE4tet\xE4\xE4n kortille itselleen",
@@ -787,6 +810,7 @@ var fi_default = {
     card_interval_helper: "Tyhj\xE4n\xE4 k\xE4ytet\xE4\xE4n yhteist\xE4 vaihtov\xE4li\xE4",
     options: {
       effect: { fade: "H\xE4ivytys", slide: "Liuku", none: "Ei siirtym\xE4\xE4" },
+      slide_direction: { left: "Vasemmalle", right: "Oikealle", up: "Yl\xF6s", down: "Alas" },
       indicator: { dots: "Pisteet", timeline: "Aikajana", none: "Ei ilmaisinta" },
       indicator_position: { bottom: "Alhaalla", top: "Ylh\xE4\xE4ll\xE4" },
       indicator_placement: { inside: "Kortin p\xE4\xE4ll\xE4", outside: "Kortin ulkopuolella" },
@@ -842,22 +866,27 @@ var EDITOR_SELECT_EVENT = "rotating-card-editor-select";
 var DEFAULTS = {
   interval: DEFAULT_INTERVAL,
   effect: "fade",
+  transition_time: DEFAULT_TRANSITION_TIME,
+  slide_direction: "left",
   hidden_cards: "live",
   indicator: "dots",
   indicator_position: "bottom",
   indicator_placement: "inside",
+  countdown: false,
+  countdown_position: "bottom",
+  countdown_placement: "inside",
   swipe: false,
   swipe_area: "all",
   resume_after: DEFAULT_RESUME_AFTER
 };
 function schema(viewer, data) {
-  const select = (name, options) => ({
+  const select = (name, options, texts = name) => ({
     name,
     required: true,
     selector: {
       select: {
         mode: "dropdown",
-        options: options.map((value) => ({ value, label: translate(viewer, `editor.options.${name}.${value}`) }))
+        options: options.map((value) => ({ value, label: translate(viewer, `editor.options.${texts}.${value}`) }))
       }
     }
   });
@@ -872,7 +901,19 @@ function schema(viewer, data) {
       name: "rotation",
       flatten: true,
       expanded: true,
-      schema: [seconds("interval", MIN_INTERVAL), select("effect", EFFECTS), select("hidden_cards", HIDDEN_CARDS)]
+      schema: [
+        seconds("interval", MIN_INTERVAL),
+        select("effect", EFFECTS),
+        ...data.effect !== "none" ? [
+          {
+            name: "transition_time",
+            required: true,
+            selector: { number: { min: MIN_TRANSITION_TIME, step: 0.1, mode: "box", unit_of_measurement: "s" } }
+          }
+        ] : [],
+        ...data.effect === "slide" ? [select("slide_direction", DIRECTIONS)] : [],
+        select("hidden_cards", HIDDEN_CARDS)
+      ]
     },
     {
       type: "expandable",
@@ -881,6 +922,18 @@ function schema(viewer, data) {
       schema: [
         select("indicator", INDICATORS),
         ...data.indicator !== "none" ? [select("indicator_position", POSITIONS), select("indicator_placement", PLACEMENTS)] : []
+      ]
+    },
+    {
+      type: "expandable",
+      name: "countdown_section",
+      flatten: true,
+      schema: [
+        { name: "countdown", selector: { boolean: {} } },
+        ...data.countdown ? [
+          select("countdown_position", POSITIONS, "indicator_position"),
+          select("countdown_placement", PLACEMENTS, "indicator_placement")
+        ] : []
       ]
     },
     {
@@ -1208,8 +1261,17 @@ function nextIndex(visible, current, step) {
 
 // src/rotating-card.ts
 var CARD_VERSION = "1.0.0";
-var TRANSITION_MS = 500;
 var SETTLE_MS = 250;
+var TRANSITION_GRACE_MS = 2e3;
+for (const [name, syntax] of [
+  ["--rotating-card-progress", "<number>"],
+  ["--rotating-card-seconds", "<integer>"]
+]) {
+  try {
+    window.CSS?.registerProperty?.({ name, syntax, inherits: false, initialValue: "0" });
+  } catch {
+  }
+}
 var editorChoice;
 window.addEventListener(EDITOR_SELECT_EVENT, (event) => {
   const detail = event.detail;
@@ -1223,6 +1285,7 @@ var RotatingCard = class extends i4 {
     this._cycle = 0;
     this._paused = false;
     this._runs = 0;
+    this._transitioning = false;
     this._cards = [];
     this._cardsJson = "";
     this._dueAt = 0;
@@ -1296,6 +1359,7 @@ var RotatingCard = class extends i4 {
         this._finishSlide();
         event.currentTarget.setPointerCapture?.(event.pointerId);
         this._stage()?.classList.add("moving", "dragging");
+        this._transitioning = true;
         this._schedule();
       }
       drag.dx = dx;
@@ -1318,7 +1382,7 @@ var RotatingCard = class extends i4 {
         slide.style.opacity = "1";
       }
       current.style.transform = `translateX(${dx}px)`;
-      next.style.transform = `translateX(${dx + step * width}px)`;
+      next.style.transform = `translateX(${dx + step * (width + this._gap())}px)`;
     };
     this._onPointerUp = (event) => {
       const drag = this._drag;
@@ -1340,13 +1404,14 @@ var RotatingCard = class extends i4 {
       for (const slide of [current, next]) {
         slide.style.transition = `transform ${SETTLE_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`;
       }
-      current.style.transform = commit ? `translateX(${-step * width}px)` : "translateX(0)";
-      next.style.transform = commit ? "translateX(0)" : `translateX(${step * width}px)`;
+      const span = width + this._gap();
+      current.style.transform = commit ? `translateX(${-step * span}px)` : "translateX(0)";
+      next.style.transform = commit ? "translateX(0)" : `translateX(${step * span}px)`;
       if (commit) {
         this._active = drag.neighbour;
         this._cycle++;
       }
-      this._settle = window.setTimeout(() => this._finishSlide(), SETTLE_MS);
+      this._awaitTransition(commit ? next : current, "transform", SETTLE_MS);
       this._holdAfterTouch();
     };
     this._onPointerCancel = (event) => {
@@ -1482,7 +1547,7 @@ var RotatingCard = class extends i4 {
   }
   _outside() {
     const s4 = this._settings;
-    return !!s4 && s4.indicator !== "none" && s4.placement === "outside";
+    return !!s4 && (s4.indicator !== "none" && s4.placement === "outside" || s4.countdown && s4.countdownPlacement === "outside");
   }
   render() {
     const s4 = this._settings;
@@ -1494,8 +1559,17 @@ var RotatingCard = class extends i4 {
     }
     const visible = this._visible();
     const shown = visible.filter(Boolean).length;
-    const indicator = s4.indicator !== "none" && shown > 1 ? this._indicator(visible) : A;
-    const outside = s4.placement === "outside";
+    const spot = (placement, position) => shown > 1 ? this._spot(visible, placement, position) : void 0;
+    const strip = (position) => {
+      const content = spot("outside", position);
+      return content ? b2`<div class=${`strip ${position}`}>${content.html}</div>` : A;
+    };
+    const overlay = (position) => {
+      const content = spot("inside", position);
+      return content ? b2`<div class=${e6({ overlay: true, [`at-${position}`]: true, [`with-${content.kind}`]: true })}>
+                      ${content.html}
+                  </div>` : A;
+    };
     const height = s4.height && this.layout !== "grid" ? `${s4.height}px` : "";
     return b2`
             <div
@@ -1507,8 +1581,12 @@ var RotatingCard = class extends i4 {
                 @pointercancel=${this._onPointerCancel}
                 @click=${this._swallowDragClick}
             >
-                ${outside && s4.position === "top" ? b2`<div class="strip top">${indicator}</div>` : A}
-                <div class=${e6({ stage: true, [`effect-${s4.effect}`]: true })} @card-visibility-changed=${this._onCardVisibility}>
+                ${strip("top")}
+                <div
+                    class=${e6({ stage: true, [`effect-${s4.effect}`]: true })}
+                    style=${`--rotating-card-transition: ${s4.transitionTime * 1e3}ms`}
+                    @card-visibility-changed=${this._onCardVisibility}
+                >
                     ${this._cards.map(
       (card, index) => b2`<div
                                 class=${e6({ slide: true, active: index === this._active })}
@@ -1517,18 +1595,62 @@ var RotatingCard = class extends i4 {
                                 ${card}
                             </div>`
     )}
-                    ${outside ? A : b2`<div class=${e6({ overlay: true, [`at-${s4.position}`]: true, [`with-${s4.indicator}`]: true })}>${indicator}</div>`}
+                    ${overlay("top")} ${overlay("bottom")}
                 </div>
-                ${outside && s4.position === "bottom" ? b2`<div class="strip bottom">${indicator}</div>` : A}
+                ${strip("bottom")}
             </div>
         `;
+  }
+  /**
+   * What goes in one spot by the card's edge, the indicator, the countdown or both. Its kind names the timeline when
+   * the spot has one, as the timeline runs along the very edge where the rest keeps off it.
+   */
+  _spot(visible, placement, position) {
+    const s4 = this._settings;
+    const indicator = s4.indicator !== "none" && s4.placement === placement && s4.position === position;
+    const countdown = s4.countdown && s4.countdownPlacement === placement && s4.countdownPosition === position;
+    if (!indicator && !countdown) {
+      return void 0;
+    }
+    const seconds = countdown ? this._countdown() : A;
+    const timeline = indicator && s4.indicator === "timeline";
+    return {
+      kind: timeline ? "timeline" : "marks",
+      html: b2`<div class=${e6({ group: true, [`at-${position}`]: true, "with-timeline": timeline })}>
+                ${indicator ? this._indicator(visible) : A}${seconds}
+            </div>`
+    };
+  }
+  /**
+   * The seconds left, counted by a stepped animation on the browser's own clock, the timeline's, as a timer of the
+   * card's own drifts on a busy page. It ends on 0, which shows until the next card has come in.
+   */
+  _countdown() {
+    const s4 = this._settings;
+    const [before, after] = this._text("common.seconds_left").split("{n}");
+    if (this._transitioning) {
+      return b2`<span class="countdown" aria-hidden="true">${before}0${after}</span>`;
+    }
+    const duration = cardInterval(s4.cards[this._active], s4.interval) * 1e3;
+    const elapsed = duration - (this._remaining ?? duration);
+    const from = Math.ceil(duration / 1e3);
+    const delay = -(from * 1e3 - duration) - elapsed;
+    return b2`<span class="countdown" aria-hidden="true"
+            >${before}${i6(
+      `${this._cycle}-${this._runs}`,
+      b2`<span
+                    class=${e6({ "countdown-value": true, paused: this._paused })}
+                    style=${`--rotating-card-from:${from};animation-duration:${from * 1e3}ms;animation-delay:${delay}ms;animation-timing-function:steps(${from})`}
+                ></span>`
+    )}${after}</span
+        >`;
   }
   _indicator(visible) {
     const s4 = this._settings;
     if (s4.indicator === "timeline") {
       const duration = cardInterval(s4.cards[this._active], s4.interval) * 1e3;
       const elapsed = duration - (this._remaining ?? duration);
-      return b2`<div class="timeline">
+      return b2`<div class=${e6({ timeline: true, hidden: this._transitioning })}>
                 ${i6(
         `${this._cycle}-${this._runs}`,
         b2`<div
@@ -1590,7 +1712,7 @@ var RotatingCard = class extends i4 {
     if (restart) {
       this._remaining = void 0;
     }
-    const held = !this.isConnected || document.visibilityState === "hidden" || Date.now() < this._resumeAt || !!this._drag?.sideways || this._editorChoice !== void 0 || this._visible().filter(Boolean).length < 2;
+    const held = !this.isConnected || document.visibilityState === "hidden" || Date.now() < this._resumeAt || !!this._drag?.sideways || this._transitioning || this._editorChoice !== void 0 || this._visible().filter(Boolean).length < 2;
     if (held) {
       this._pause();
       return;
@@ -1622,6 +1744,12 @@ var RotatingCard = class extends i4 {
     if (!s4) {
       return;
     }
+    const left = this._timelineLeft();
+    if (left > 0) {
+      this._dueAt = Date.now() + left;
+      this._timer = window.setTimeout(() => this._advance(), left);
+      return;
+    }
     if (s4.hiddenCards === "frozen") {
       this._cards.forEach((card) => card.hass = this.hass);
     }
@@ -1637,13 +1765,19 @@ var RotatingCard = class extends i4 {
     const from = this._active;
     this._cards[target].hass = this.hass;
     this._finishSlide();
-    if (effect === "slide" && !reducedMotion()) {
-      this._slide(from, target, step);
+    if (effect !== "none" && !reducedMotion()) {
+      if (effect === "slide") {
+        this._slide(from, target, step, this._settings);
+      } else {
+        const incoming = this.renderRoot.querySelectorAll(".slide")[target];
+        this._awaitTransition(incoming, "opacity", this._settings.transitionTime * 1e3);
+      }
     }
     this._active = target;
     this._cycle++;
   }
-  _slide(from, target, step) {
+  /** Slides `target` in. A step forward moves the cards the configured way, a step back the other way. */
+  _slide(from, target, step, s4) {
     const slides = this.renderRoot.querySelectorAll(".slide");
     const incoming = slides[target];
     const outgoing = slides[from];
@@ -1657,19 +1791,64 @@ var RotatingCard = class extends i4 {
       slide.style.visibility = "visible";
       slide.style.opacity = "1";
     }
-    incoming.style.transform = `translateX(${step * 100}%)`;
+    const axis = s4.direction === "left" || s4.direction === "right" ? "X" : "Y";
+    const fromSide = (s4.direction === "left" || s4.direction === "up" ? 1 : -1) * step;
+    const ms = s4.transitionTime * 1e3;
+    const gap = this._gap();
+    const away = (side) => `translate${axis}(calc(${side * 100}% ${side < 0 ? "-" : "+"} ${gap}px))`;
+    incoming.style.transform = away(fromSide);
     incoming.getBoundingClientRect();
     for (const slide of [incoming, outgoing]) {
-      slide.style.transition = `transform ${TRANSITION_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`;
+      slide.style.transition = `transform ${ms}ms cubic-bezier(0.4, 0, 0.2, 1)`;
     }
-    incoming.style.transform = "translateX(0)";
-    outgoing.style.transform = `translateX(${-step * 100}%)`;
-    this._settle = window.setTimeout(() => this._finishSlide(), TRANSITION_MS);
+    incoming.style.transform = `translate${axis}(0)`;
+    outgoing.style.transform = away(-fromSide);
+    this._awaitTransition(incoming, "transform", ms);
+  }
+  /**
+   * Holds the rotation and hides the timeline until the browser ends the transition of `property` on `slide`. A timer of
+   * its own would drift from the transition on a busy page, which starts the transition late and fires the timer late.
+   */
+  _awaitTransition(slide, property, ms) {
+    this._transitioning = true;
+    const done = () => {
+      this._finishSlide();
+      this._schedule();
+    };
+    const listener = (event) => {
+      if (event.target === slide && event.propertyName === property) {
+        done();
+      }
+    };
+    slide?.addEventListener("transitionend", listener);
+    this._stopListening = () => slide?.removeEventListener("transitionend", listener);
+    this._settle = window.setTimeout(done, ms + TRANSITION_GRACE_MS);
+  }
+  /** What is left of the timeline's or the countdown's run, in milliseconds, or 0 when neither is running. */
+  _timelineLeft() {
+    const runs = [...this.renderRoot.querySelectorAll(".fill, .countdown-value")].map((element) => {
+      const animation = element.getAnimations?.()[0];
+      if (!animation || animation.playState !== "running") {
+        return 0;
+      }
+      const timing = animation.effect?.getComputedTiming();
+      return Number(timing?.endTime ?? 0) - Number(timing?.localTime ?? 0);
+    });
+    const left = Math.max(0, ...runs);
+    return left > 16 ? left : 0;
+  }
+  /** The space between sliding cards, the theme's gap between a stack's cards. */
+  _gap() {
+    const stage = this._stage();
+    return stage && parseFloat(getComputedStyle(stage).getPropertyValue("--stack-card-gap")) || 8;
   }
   /** Ends a slide or a swipe at once, leaving the slides to their classes. */
   _finishSlide() {
     window.clearTimeout(this._settle);
     this._settle = void 0;
+    this._stopListening?.();
+    this._stopListening = void 0;
+    this._transitioning = false;
     const slides = [...this.renderRoot.querySelectorAll(".slide")];
     slides.forEach((slide) => {
       slide.style.transition = "none";
@@ -1763,12 +1942,12 @@ RotatingCard.styles = i`
         }
         .effect-fade .slide {
             transition:
-                opacity ${TRANSITION_MS}ms ease,
-                visibility 0s linear ${TRANSITION_MS}ms;
+                opacity var(--rotating-card-transition) ease,
+                visibility 0s linear var(--rotating-card-transition);
         }
         .effect-fade .slide.active {
             transition:
-                opacity ${TRANSITION_MS}ms ease,
+                opacity var(--rotating-card-transition) ease,
                 visibility 0s;
         }
 
@@ -1785,11 +1964,18 @@ RotatingCard.styles = i`
         .overlay.at-top {
             align-items: flex-start;
         }
-        .overlay.with-dots.at-bottom {
-            padding-bottom: 8px;
+        .overlay.with-marks.at-bottom {
+            padding-bottom: 4px;
         }
-        .overlay.with-dots.at-top {
-            padding-top: 8px;
+        .overlay.with-marks.at-top {
+            padding-top: 4px;
+        }
+        /* Over the card, the dots and the countdown sit on its own background, so they read over whatever is there. */
+        .overlay .group:not(.with-timeline),
+        .overlay .group.with-timeline .countdown {
+            padding: 4px 8px;
+            border-radius: 11px;
+            background: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #fff)) 85%, transparent);
         }
         /* The timeline runs along the card's own edge, inside its corners. */
         .overlay.with-timeline {
@@ -1807,8 +1993,54 @@ RotatingCard.styles = i`
         .strip.top {
             padding-bottom: 8px;
         }
-        .strip:empty {
-            display: none;
+
+        /* The indicator and the countdown in one spot. The timeline keeps to the edge, and the seconds keep off it. */
+        .group {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        .group.with-timeline {
+            width: 100%;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .strip .group.with-timeline {
+            gap: 5px;
+        }
+        .group.with-timeline.at-bottom {
+            flex-direction: column-reverse;
+        }
+        .countdown {
+            font-size: 12px;
+            line-height: 14px;
+            color: var(--secondary-text-color);
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+        /* The animation runs a progress from 0 to 1 in whole-second steps, and the seconds are worked out from it. Firefox
+           doesn't animate a value given in keyframes with var(), so the keyframes hold only plain numbers. */
+        .countdown-value {
+            animation-name: rotating-card-count;
+            animation-fill-mode: both;
+            --rotating-card-seconds: calc(var(--rotating-card-from) * (1 - var(--rotating-card-progress)));
+            counter-reset: rotating-card-seconds var(--rotating-card-seconds);
+        }
+        .countdown-value::after {
+            content: counter(rotating-card-seconds);
+        }
+        .countdown-value.paused {
+            animation-play-state: paused;
+        }
+        @keyframes rotating-card-count {
+            from {
+                --rotating-card-progress: 0;
+            }
+            to {
+                --rotating-card-progress: 1;
+            }
         }
 
         .dots {
@@ -1861,6 +2093,9 @@ RotatingCard.styles = i`
             width: 100%;
             height: 3px;
             background: color-mix(in srgb, var(--secondary-text-color) 15%, transparent);
+        }
+        .timeline.hidden {
+            visibility: hidden;
         }
         .strip .timeline {
             border-radius: 2px;
@@ -1925,6 +2160,9 @@ __decorateClass([
 __decorateClass([
   r5()
 ], RotatingCard.prototype, "_runs", 2);
+__decorateClass([
+  r5()
+], RotatingCard.prototype, "_transitioning", 2);
 function reducedMotion() {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 }

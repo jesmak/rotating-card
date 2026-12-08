@@ -54,6 +54,13 @@ async function tick(element: RotatingCard, ms: number): Promise<void> {
     await element.updateComplete;
 }
 
+/** Ends a slide's transition as a browser does, which happy-dom never does by itself. */
+async function endTransition(element: RotatingCard, index: number, property: string): Promise<void> {
+    const event = Object.assign(new Event("transitionend", { bubbles: true }), { propertyName: property });
+    element.shadowRoot!.querySelectorAll(".slide")[index].dispatchEvent(event);
+    await element.updateComplete;
+}
+
 describe("the rotation", () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => {
@@ -61,19 +68,53 @@ describe("the rotation", () => {
         document.body.replaceChildren();
     });
 
-    it("moves to the next card at each interval and goes round", async () => {
+    it("moves to the next card at each interval, counted from the end of the fade, and goes round", async () => {
         const element = await mount({ interval: 5 });
         expect(active(element)).toBe(0);
         await tick(element, 4999);
         expect(active(element)).toBe(0);
         await tick(element, 1);
         expect(active(element)).toBe(1);
-        await tick(element, 10000);
+        // However late the browser ends the fade, the card gets its whole interval after it.
+        await tick(element, 1200);
+        await endTransition(element, 1, "opacity");
+        await tick(element, 4999);
+        expect(active(element)).toBe(1);
+        await tick(element, 1);
+        expect(active(element)).toBe(2);
+        await endTransition(element, 2, "opacity");
+        await tick(element, 5000);
         expect(active(element)).toBe(0);
     });
 
+    it("waits only for the end of the incoming card's own fade", async () => {
+        const element = await mount({ interval: 5 });
+        await tick(element, 5000);
+        await endTransition(element, 0, "opacity");
+        await endTransition(element, 1, "transform");
+        await tick(element, 5000);
+        expect(active(element)).toBe(1);
+    });
+
+    it("stops waiting for a transition the browser drops, two seconds past its time", async () => {
+        const element = await mount({ interval: 5 });
+        await tick(element, 5000);
+        await tick(element, 2499);
+        await tick(element, 5000);
+        expect(active(element)).toBe(1);
+        await tick(element, 1);
+        await tick(element, 5000);
+        expect(active(element)).toBe(2);
+    });
+
+    it("counts the interval from the change itself when nothing moves", async () => {
+        const element = await mount({ interval: 5, effect: "none" });
+        await tick(element, 10000);
+        expect(active(element)).toBe(2);
+    });
+
     it("gives a card its own interval", async () => {
-        const element = await mount({ interval: 5, cards: [{ type: "a", view_layout: { interval: 20 } }, { type: "b" }] });
+        const element = await mount({ interval: 5, effect: "none", cards: [{ type: "a", view_layout: { interval: 20 } }, { type: "b" }] });
         await tick(element, 19999);
         expect(active(element)).toBe(0);
         await tick(element, 1);
@@ -177,6 +218,188 @@ describe("the size", () => {
         element.layout = "grid";
         await element.updateComplete;
         expect(element.shadowRoot!.querySelector<HTMLElement>(".frame")!.style.height).toBe("");
+    });
+});
+
+describe("the transition", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => {
+        vi.useRealTimers();
+        document.body.replaceChildren();
+    });
+
+    const transforms = (element: RotatingCard) =>
+        [...element.shadowRoot!.querySelectorAll<HTMLElement>(".slide")].map((slide) => slide.style.transform);
+
+    it("slides the cards the configured way for the time it is given", async () => {
+        const element = await mount({ interval: 5, effect: "slide", slide_direction: "up", transition_time: 2 });
+        await tick(element, 5000);
+        expect(transforms(element)).toEqual(["translateY(calc(-100% - 8px))", "translateY(0)", ""]);
+        expect(element.shadowRoot!.querySelectorAll<HTMLElement>(".slide")[1].style.transition).toContain("transform 2000ms");
+        await tick(element, 3000);
+        expect(transforms(element)[0]).toBe("translateY(calc(-100% - 8px))");
+        await endTransition(element, 1, "transform");
+        expect(transforms(element)).toEqual(["", "", ""]);
+    });
+
+    it.each([
+        ["left", "translateX(calc(-100% - 8px))", "translateX(calc(100% + 8px))"],
+        ["right", "translateX(calc(100% + 8px))", "translateX(calc(-100% - 8px))"],
+        ["up", "translateY(calc(-100% - 8px))", "translateY(calc(100% + 8px))"],
+        ["down", "translateY(calc(100% + 8px))", "translateY(calc(-100% - 8px))"],
+    ] as const)("moves the cards %s going forward, and the other way going back", async (slide_direction, forward, back) => {
+        const element = await mount({ interval: 5, effect: "slide", slide_direction, swipe: true });
+        await tick(element, 5000);
+        expect(transforms(element)[0]).toBe(forward);
+        element.shadowRoot!.querySelectorAll<HTMLElement>(".dot")[0].click();
+        await element.updateComplete;
+        expect(transforms(element)[1]).toBe(back);
+    });
+
+    it("starts the timeline afresh only once the card has come in", async () => {
+        const element = await mount({ interval: 5, indicator: "timeline", transition_time: 2 });
+        await tick(element, 5000);
+        const before = element.shadowRoot!.querySelector<HTMLElement>(".fill")!;
+        await tick(element, 2600);
+        await endTransition(element, 1, "opacity");
+        const fill = element.shadowRoot!.querySelector<HTMLElement>(".fill")!;
+        expect(fill).not.toBe(before);
+        expect(fill.style.animationDuration).toBe("5000ms");
+        expect(fill.style.animationDelay).toBe("0ms");
+    });
+
+    it("changes the card only when the timeline has run out, if a busy page started it late", async () => {
+        const element = await mount({ interval: 5, indicator: "timeline" });
+        let asked = 0;
+        const late = { playState: "running", effect: { getComputedTiming: () => ({ endTime: 5000, localTime: 4000 }) } };
+        element.shadowRoot!.querySelector<HTMLElement>(".fill")!.getAnimations = () => (asked++ === 0 ? [late as never] : []);
+        await tick(element, 5000);
+        expect(active(element)).toBe(0);
+        await tick(element, 999);
+        expect(active(element)).toBe(0);
+        await tick(element, 1);
+        expect(active(element)).toBe(1);
+    });
+
+    it("hides the timeline while the cards move, and while a finger drags them", async () => {
+        const element = await mount({ interval: 5, indicator: "timeline", effect: "slide", transition_time: 2, swipe: true });
+        const hidden = () => element.shadowRoot!.querySelector(".timeline")!.classList.contains("hidden");
+        expect(hidden()).toBe(false);
+        await tick(element, 5000);
+        expect(hidden()).toBe(true);
+        await tick(element, 3000);
+        expect(hidden()).toBe(true);
+        await endTransition(element, 1, "transform");
+        expect(hidden()).toBe(false);
+        const stage = element.shadowRoot!.querySelector<HTMLElement>(".stage")!;
+        Object.defineProperty(stage, "clientWidth", { value: 400 });
+        stage.getBoundingClientRect = () => ({ top: 0, height: 300, left: 0, width: 400 }) as DOMRect;
+        const on = huiCards(element)[1];
+        const event = (type: string, x: number) =>
+            new PointerEvent(type, { pointerId: 1, pointerType: "touch", clientX: x, clientY: 150, bubbles: true, composed: true });
+        on.dispatchEvent(event("pointerdown", 300));
+        on.dispatchEvent(event("pointermove", 250));
+        await element.updateComplete;
+        expect(hidden()).toBe(true);
+        on.dispatchEvent(event("pointercancel", 250));
+        await element.updateComplete;
+        expect(hidden()).toBe(false);
+    });
+
+    it("fades for the time it is given", async () => {
+        const element = await mount({ transition_time: 1.5 });
+        expect(element.shadowRoot!.querySelector<HTMLElement>(".stage")!.style.getPropertyValue("--rotating-card-transition")).toBe(
+            "1500ms",
+        );
+    });
+});
+
+describe("the countdown", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => {
+        vi.useRealTimers();
+        document.body.replaceChildren();
+    });
+
+    const countdown = (element: RotatingCard) => element.shadowRoot!.querySelector(".countdown");
+
+    const value = (element: RotatingCard) => element.shadowRoot!.querySelector<HTMLElement>(".countdown-value");
+
+    it("counts the whole seconds down to 0 on the browser's clock, and shows 0 while the cards change", async () => {
+        const element = await mount({ interval: 5, countdown: true });
+        const first = value(element)!;
+        expect(first.style.getPropertyValue("--rotating-card-from")).toBe("5");
+        expect(first.style.animationDuration).toBe("5000ms");
+        expect(first.style.animationDelay).toBe("0ms");
+        expect(first.style.animationTimingFunction).toBe("steps(5)");
+        await tick(element, 5000);
+        expect(value(element)).toBeNull();
+        expect(countdown(element)!.textContent!.trim()).toBe("0 s");
+        await endTransition(element, 1, "opacity");
+        expect(value(element)).not.toBe(first);
+        expect(value(element)!.style.animationDelay).toBe("0ms");
+    });
+
+    it("starts an interval of part seconds with a short first second, so it still ends on 0 with the card", async () => {
+        const element = await mount({ interval: 2.5, countdown: true });
+        expect(value(element)!.style.getPropertyValue("--rotating-card-from")).toBe("3");
+        expect(value(element)!.style.animationDelay).toBe("-500ms");
+    });
+
+    it("stops counting while the rotation is held, and goes on from where it was", async () => {
+        const element = await mount({ interval: 5, countdown: true, swipe: true, resume_after: 10 });
+        await tick(element, 2000);
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+        await element.updateComplete;
+        expect(value(element)!.classList.contains("paused")).toBe(true);
+        expect(value(element)!.style.animationDelay).toBe("-2000ms");
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+        document.dispatchEvent(new Event("visibilitychange"));
+        await element.updateComplete;
+        expect(value(element)!.classList.contains("paused")).toBe(false);
+        expect(value(element)!.style.animationDelay).toBe("-2000ms");
+    });
+
+    it("changes the card only when the countdown has run out, if a busy page started it late", async () => {
+        const element = await mount({ interval: 5, countdown: true });
+        let asked = 0;
+        const late = { playState: "running", effect: { getComputedTiming: () => ({ endTime: 5000, localTime: 4400 }) } };
+        value(element)!.getAnimations = () => (asked++ === 0 ? [late as never] : []);
+        await tick(element, 5599);
+        expect(active(element)).toBe(0);
+        await tick(element, 1);
+        expect(active(element)).toBe(1);
+    });
+
+    it("is not drawn unless asked for, nor while the card stands still", async () => {
+        expect(countdown(await mount({}))).toBeNull();
+        expect(countdown(await mount({ countdown: true, cards: cards(1) }))).toBeNull();
+    });
+
+    it("shares one group with the dots in the same spot, and has its own elsewhere", async () => {
+        const together = await mount({ countdown: true });
+        const groups = together.shadowRoot!.querySelectorAll(".overlay .group");
+        expect(groups).toHaveLength(1);
+        expect(groups[0].querySelector(".dots")).not.toBeNull();
+        expect(groups[0].querySelector(".countdown")).not.toBeNull();
+        const apart = await mount({ countdown: true, countdown_position: "top", countdown_placement: "outside" });
+        expect(apart.shadowRoot!.querySelector(".overlay.at-bottom .dots")).not.toBeNull();
+        expect(apart.shadowRoot!.querySelector(".overlay.at-bottom .countdown")).toBeNull();
+        expect(apart.shadowRoot!.querySelector(".strip.top .countdown")).not.toBeNull();
+        expect(apart.shadowRoot!.querySelector(".strip.top .dots")).toBeNull();
+    });
+
+    it("keeps off the timeline's edge in a spot they share", async () => {
+        const element = await mount({ countdown: true, indicator: "timeline" });
+        const overlay = element.shadowRoot!.querySelector(".overlay")!;
+        expect(overlay.classList.contains("with-timeline")).toBe(true);
+        expect(overlay.querySelector(".group.with-timeline .countdown")).not.toBeNull();
+    });
+
+    it("asks a sections view for a row more when it is outside", async () => {
+        expect((await mount({ countdown: true, countdown_placement: "outside" })).getGridOptions()).toMatchObject({ rows: 5 });
+        expect((await mount({ countdown: true, indicator: "none" })).getGridOptions()).toMatchObject({ rows: 4 });
     });
 });
 
@@ -322,9 +545,11 @@ describe("swiping", () => {
             cards: [{ type: "a" }, { type: "b", view_layout: { interval: 30 } }, { type: "c" }],
         });
         drag(huiCards(element)[0], [300, 150], [100, 150]);
-        await tick(element, 10000);
+        await tick(element, 400);
+        await endTransition(element, 1, "transform");
+        await tick(element, 29999);
         expect(active(element)).toBe(1);
-        await tick(element, 20000);
+        await tick(element, 1);
         expect(active(element)).toBe(2);
     });
 });

@@ -10,10 +10,13 @@ import { keyed } from "lit/directives/keyed.js";
 import {
     DEFAULT_INTERVAL,
     DEFAULT_RESUME_AFTER,
+    DEFAULT_TRANSITION_TIME,
+    DIRECTIONS,
     EFFECTS,
     HIDDEN_CARDS,
     INDICATORS,
     MIN_INTERVAL,
+    MIN_TRANSITION_TIME,
     PLACEMENTS,
     POSITIONS,
     SWIPE_AREAS,
@@ -35,10 +38,15 @@ interface Hass {
 export const DEFAULTS: Record<string, unknown> = {
     interval: DEFAULT_INTERVAL,
     effect: "fade",
+    transition_time: DEFAULT_TRANSITION_TIME,
+    slide_direction: "left",
     hidden_cards: "live",
     indicator: "dots",
     indicator_position: "bottom",
     indicator_placement: "inside",
+    countdown: false,
+    countdown_position: "bottom",
+    countdown_placement: "inside",
     swipe: false,
     swipe_area: "all",
     resume_after: DEFAULT_RESUME_AFTER,
@@ -47,13 +55,13 @@ export const DEFAULTS: Record<string, unknown> = {
 type FormData = Record<string, unknown>;
 
 function schema(viewer: string, data: FormData) {
-    const select = (name: string, options: readonly string[]) => ({
+    const select = (name: string, options: readonly string[], texts = name) => ({
         name,
         required: true,
         selector: {
             select: {
                 mode: "dropdown",
-                options: options.map((value) => ({ value, label: translate(viewer, `editor.options.${name}.${value}`) })),
+                options: options.map((value) => ({ value, label: translate(viewer, `editor.options.${texts}.${value}`) })),
             },
         },
     });
@@ -68,7 +76,21 @@ function schema(viewer: string, data: FormData) {
             name: "rotation",
             flatten: true,
             expanded: true,
-            schema: [seconds("interval", MIN_INTERVAL), select("effect", EFFECTS), select("hidden_cards", HIDDEN_CARDS)],
+            schema: [
+                seconds("interval", MIN_INTERVAL),
+                select("effect", EFFECTS),
+                ...(data.effect !== "none"
+                    ? [
+                          {
+                              name: "transition_time",
+                              required: true,
+                              selector: { number: { min: MIN_TRANSITION_TIME, step: 0.1, mode: "box", unit_of_measurement: "s" } },
+                          },
+                      ]
+                    : []),
+                ...(data.effect === "slide" ? [select("slide_direction", DIRECTIONS)] : []),
+                select("hidden_cards", HIDDEN_CARDS),
+            ],
         },
         {
             type: "expandable",
@@ -77,6 +99,20 @@ function schema(viewer: string, data: FormData) {
             schema: [
                 select("indicator", INDICATORS),
                 ...(data.indicator !== "none" ? [select("indicator_position", POSITIONS), select("indicator_placement", PLACEMENTS)] : []),
+            ],
+        },
+        {
+            type: "expandable",
+            name: "countdown_section",
+            flatten: true,
+            schema: [
+                { name: "countdown", selector: { boolean: {} } },
+                ...(data.countdown
+                    ? [
+                          select("countdown_position", POSITIONS, "indicator_position"),
+                          select("countdown_placement", PLACEMENTS, "indicator_placement"),
+                      ]
+                    : []),
             ],
         },
         {

@@ -12,9 +12,14 @@ describe("settings", () => {
             cards: [card],
             interval: 10,
             effect: "fade",
+            transitionTime: 0.5,
+            direction: "left",
             indicator: "dots",
             position: "bottom",
             placement: "inside",
+            countdown: false,
+            countdownPosition: "bottom",
+            countdownPlacement: "inside",
             hiddenCards: "live",
             swipe: false,
             swipeArea: "all",
@@ -29,6 +34,12 @@ describe("settings", () => {
         expect(() => settings({ type: "x", cards: [], interval: 0 })).toThrow("interval");
         expect(() => settings({ type: "x", cards: [], effect: "spin" as never })).toThrow("effect must be one of fade, slide, none");
         expect(() => settings({ type: "x", cards: [], resume_after: -1 })).toThrow("resume_after");
+        expect(() => settings({ type: "x", cards: [], countdown_position: "middle" as never })).toThrow("countdown_position");
+        expect(() => settings({ type: "x", cards: [], countdown_placement: "beside" as never })).toThrow("countdown_placement");
+        expect(() => settings({ type: "x", cards: [], transition_time: 0 })).toThrow("transition_time must be a number of at least 0.1");
+        expect(() => settings({ type: "x", cards: [], slide_direction: "back" as never })).toThrow(
+            "slide_direction must be one of left, right, up, down",
+        );
         expect(settings({ type: "x", cards: [], resume_after: 0 }).resumeAfter).toBe(0);
     });
 
