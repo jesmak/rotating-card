@@ -177,9 +177,10 @@ describe("the rotation", () => {
         dots[2].click();
         await element.updateComplete;
         expect(active(element)).toBe(2);
-        await tick(element, 29999);
+        endTransition(element, 2, "opacity");
+        await tick(element, 34999);
         expect(active(element)).toBe(2);
-        await tick(element, 1 + 5000);
+        await tick(element, 1);
         expect(active(element)).toBe(0);
     });
 
@@ -388,6 +389,21 @@ describe("the countdown", () => {
         await element.updateComplete;
         expect(value(element)!.classList.contains("paused")).toBe(false);
         expect(value(element)!.style.animationDelay).toBe("-2000ms");
+    });
+
+    it("counts the wait after a tap on a dot with the card's interval, without stopping", async () => {
+        const element = await mount({ interval: 5, countdown: true, swipe: true, resume_after: 10 });
+        await tick(element, 2000);
+        element.shadowRoot!.querySelectorAll<HTMLButtonElement>("button.dot")[2].click();
+        await element.updateComplete;
+        endTransition(element, 2, "opacity");
+        await element.updateComplete;
+        expect(value(element)!.classList.contains("paused")).toBe(false);
+        expect(value(element)!.style.getPropertyValue("--rotating-card-from")).toBe("15");
+        await tick(element, 14999);
+        expect(active(element)).toBe(2);
+        await tick(element, 1);
+        expect(active(element)).toBe(0);
     });
 
     it("changes the card only when the countdown has run out, if a busy page started it late", async () => {

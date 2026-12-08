@@ -1311,7 +1311,8 @@ var RotatingCard = class extends i4 {
     this._cards = [];
     this._cardsJson = "";
     this._dueAt = 0;
-    this._resumeAt = 0;
+    /** The wait after a swipe or a tap, added to the shown card's run, so the countdown and the timeline count it too. */
+    this._holdMs = 0;
     this._dragged = false;
     this._onDotKey = (event) => {
       const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -1332,6 +1333,7 @@ var RotatingCard = class extends i4 {
         const target = nextIndex(visible, this._active, 1);
         this._finishSlide();
         this._active = target;
+        this._holdMs = 0;
         this._cycle++;
         this._schedule(true);
       } else {
@@ -1654,12 +1656,11 @@ var RotatingCard = class extends i4 {
    * card's own drifts on a busy page. It ends on 0, which shows until the next card has come in.
    */
   _countdown() {
-    const s4 = this._settings;
     const [before, after] = this._text("common.seconds_left").split("{n}");
     if (this._transitioning) {
       return b2`<span class="countdown" aria-hidden="true">${before}0${after}</span>`;
     }
-    const duration = cardInterval(s4.cards[this._active], s4.interval) * 1e3;
+    const duration = this._runLength();
     const elapsed = duration - (this._remaining ?? duration);
     const from = Math.ceil(duration / 1e3);
     const delay = -(from * 1e3 - duration) - elapsed;
@@ -1676,7 +1677,7 @@ var RotatingCard = class extends i4 {
   _indicator(visible) {
     const s4 = this._settings;
     if (s4.indicator === "timeline") {
-      const duration = cardInterval(s4.cards[this._active], s4.interval) * 1e3;
+      const duration = this._runLength();
       const elapsed = duration - (this._remaining ?? duration);
       return b2`<div class=${e6({ timeline: true, hidden: this._transitioning })}>
                 ${i6(
@@ -1740,7 +1741,7 @@ var RotatingCard = class extends i4 {
     if (restart) {
       this._remaining = void 0;
     }
-    const held = !this.isConnected || document.visibilityState === "hidden" || Date.now() < this._resumeAt || !!this._drag?.sideways || this._transitioning || !this._settings?.autoRotate || this._editorChoice !== void 0 || this._visible().filter(Boolean).length < 2;
+    const held = !this.isConnected || document.visibilityState === "hidden" || !!this._drag?.sideways || this._transitioning || !this._settings?.autoRotate || this._editorChoice !== void 0 || this._visible().filter(Boolean).length < 2;
     if (held) {
       this._pause();
       return;
@@ -1749,13 +1750,17 @@ var RotatingCard = class extends i4 {
       return;
     }
     window.clearTimeout(this._timer);
-    const s4 = this._settings;
-    const delay = this._remaining ?? cardInterval(s4.cards[this._active], s4.interval) * 1e3;
+    const delay = this._remaining ?? this._runLength();
     this._remaining = delay;
     this._dueAt = Date.now() + delay;
     this._timer = window.setTimeout(() => this._advance(), delay);
     this._paused = false;
     this._runs++;
+  }
+  /** How long the shown card stays, in milliseconds: its interval, and the wait after a swipe or a tap. */
+  _runLength() {
+    const s4 = this._settings;
+    return cardInterval(s4.cards[this._active], s4.interval) * 1e3 + this._holdMs;
   }
   _pause() {
     if (this._timer !== void 0) {
@@ -1791,6 +1796,7 @@ var RotatingCard = class extends i4 {
       return;
     }
     const from = this._active;
+    this._holdMs = 0;
     this._cards[target].hass = this.hass;
     this._finishSlide();
     if (effect !== "none" && !reducedMotion()) {
@@ -1891,14 +1897,12 @@ var RotatingCard = class extends i4 {
   _stage() {
     return this.renderRoot.querySelector(".stage");
   }
-  /** A swipe or a tap on a dot holds the rotation for the time the config gives, then the shown card starts afresh. */
+  /** A swipe or a tap on a dot gives the shown card a fresh run, longer by the wait the config gives. */
   _holdAfterTouch() {
-    const s4 = this._settings;
-    this._resumeAt = Date.now() + s4.resumeAfter * 1e3;
-    window.clearTimeout(this._resumeTimer);
-    this._resumeTimer = window.setTimeout(() => this._schedule(true), s4.resumeAfter * 1e3);
-    this._remaining = void 0;
-    this._schedule();
+    this._holdMs = this._settings.resumeAfter * 1e3;
+    window.clearTimeout(this._timer);
+    this._timer = void 0;
+    this._schedule(true);
   }
   _jump(index) {
     this._show(index, index > this._active ? 1 : -1, this._settings.effect);

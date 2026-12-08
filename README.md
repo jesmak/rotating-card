@@ -121,7 +121,7 @@ state before it is passed over.
 
 With `swipe` on, a swipe sideways changes the card, the tapped dots jump to their card, and the arrow keys change it
 while a dot has focus. The card follows the finger and slides sideways whatever `effect` and `slide_direction` say. After a swipe or a tap, the
-rotation waits `resume_after` seconds and then gives the card on show its full interval.
+card on show stays for `resume_after` seconds plus its full interval, and the timeline and the countdown count both.
 
 Swipes up and down are left to the page, so a phone still scrolls. A tap that isn't a swipe goes to the card under it.
 

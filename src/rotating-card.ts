@@ -99,8 +99,8 @@ export class RotatingCard extends LitElement {
     private _timer?: number;
     private _dueAt = 0;
     private _remaining?: number;
-    private _resumeAt = 0;
-    private _resumeTimer?: number;
+    /** The wait after a swipe or a tap, added to the shown card's run, so the countdown and the timeline count it too. */
+    private _holdMs = 0;
     private _editorChoice?: number;
     private _drag?: Drag;
     private _settle?: number;
@@ -338,12 +338,11 @@ export class RotatingCard extends LitElement {
      * card's own drifts on a busy page. It ends on 0, which shows until the next card has come in.
      */
     private _countdown(): TemplateResult {
-        const s = this._settings!;
         const [before, after] = this._text("common.seconds_left").split("{n}");
         if (this._transitioning) {
             return html`<span class="countdown" aria-hidden="true">${before}0${after}</span>`;
         }
-        const duration = cardInterval(s.cards[this._active], s.interval) * 1000;
+        const duration = this._runLength();
         const elapsed = duration - (this._remaining ?? duration);
         const from = Math.ceil(duration / 1000);
         // Whole seconds, so an interval that isn't one starts its first second short and still ends on 0 with the card.
@@ -362,7 +361,7 @@ export class RotatingCard extends LitElement {
     private _indicator(visible: boolean[]): TemplateResult {
         const s = this._settings!;
         if (s.indicator === "timeline") {
-            const duration = cardInterval(s.cards[this._active], s.interval) * 1000;
+            const duration = this._runLength();
             const elapsed = duration - (this._remaining ?? duration);
             return html`<div class=${classMap({ timeline: true, hidden: this._transitioning })}>
                 ${keyed(
@@ -441,7 +440,6 @@ export class RotatingCard extends LitElement {
         const held =
             !this.isConnected ||
             document.visibilityState === "hidden" ||
-            Date.now() < this._resumeAt ||
             !!this._drag?.sideways ||
             this._transitioning ||
             !this._settings?.autoRotate ||
@@ -456,13 +454,18 @@ export class RotatingCard extends LitElement {
             return;
         }
         window.clearTimeout(this._timer);
-        const s = this._settings!;
-        const delay = this._remaining ?? cardInterval(s.cards[this._active], s.interval) * 1000;
+        const delay = this._remaining ?? this._runLength();
         this._remaining = delay;
         this._dueAt = Date.now() + delay;
         this._timer = window.setTimeout(() => this._advance(), delay);
         this._paused = false;
         this._runs++;
+    }
+
+    /** How long the shown card stays, in milliseconds: its interval, and the wait after a swipe or a tap. */
+    private _runLength(): number {
+        const s = this._settings!;
+        return cardInterval(s.cards[this._active], s.interval) * 1000 + this._holdMs;
     }
 
     private _pause(): void {
@@ -503,6 +506,7 @@ export class RotatingCard extends LitElement {
             return;
         }
         const from = this._active;
+        this._holdMs = 0;
         this._cards[target].hass = this.hass;
         this._finishSlide();
         if (effect !== "none" && !reducedMotion()) {
@@ -612,14 +616,13 @@ export class RotatingCard extends LitElement {
         return this.renderRoot.querySelector<HTMLElement>(".stage");
     }
 
-    /** A swipe or a tap on a dot holds the rotation for the time the config gives, then the shown card starts afresh. */
+    /** A swipe or a tap on a dot gives the shown card a fresh run, longer by the wait the config gives. */
     private _holdAfterTouch(): void {
-        const s = this._settings!;
-        this._resumeAt = Date.now() + s.resumeAfter * 1000;
-        window.clearTimeout(this._resumeTimer);
-        this._resumeTimer = window.setTimeout(() => this._schedule(true), s.resumeAfter * 1000);
-        this._remaining = undefined;
-        this._schedule();
+        this._holdMs = this._settings!.resumeAfter * 1000;
+        // The running timer is dropped first, as a pause would keep what was left of it.
+        window.clearTimeout(this._timer);
+        this._timer = undefined;
+        this._schedule(true);
     }
 
     private _jump(index: number): void {
@@ -648,6 +651,7 @@ export class RotatingCard extends LitElement {
             const target = nextIndex(visible, this._active, 1);
             this._finishSlide();
             this._active = target;
+            this._holdMs = 0;
             this._cycle++;
             this._schedule(true);
         } else {
