@@ -111,7 +111,11 @@ export class RotatingCard extends LitElement {
     public static async getConfigElement(): Promise<HTMLElement> {
         const helpers = await (window as unknown as { loadCardHelpers(): Promise<CardHelpers> }).loadCardHelpers();
         const stack = await helpers.createCardElement({ type: "vertical-stack", cards: [] });
-        await (stack.constructor as unknown as { getConfigElement(): Promise<unknown> }).getConfigElement();
+        // The stack comes back before its class has loaded on a page that has shown no stack yet, so its own constructor
+        // has nothing to ask until the class is defined.
+        await customElements.whenDefined(stack.localName);
+        const Stack = customElements.get(stack.localName) as unknown as { getConfigElement(): Promise<unknown> };
+        await Stack.getConfigElement();
         return document.createElement("rotating-card-editor");
     }
 

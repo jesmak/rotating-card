@@ -641,3 +641,22 @@ describe("the editor's preview", () => {
         expect(active(dashboard)).toBe(0);
     });
 });
+
+describe("the editor", () => {
+    it("waits for Home Assistant's stack to load before asking it for its editor parts", async () => {
+        const parts = vi.fn(async () => undefined);
+        (window as unknown as { loadCardHelpers: unknown }).loadCardHelpers = async () => ({
+            createCardElement: async () => document.createElement("late-stack-card"),
+        });
+        const pending = (customElements.get("rotating-card") as unknown as { getConfigElement(): Promise<HTMLElement> }).getConfigElement();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        customElements.define(
+            "late-stack-card",
+            class extends HTMLElement {
+                static getConfigElement = parts;
+            },
+        );
+        expect((await pending).localName).toBe("rotating-card-editor");
+        expect(parts).toHaveBeenCalledOnce();
+    });
+});

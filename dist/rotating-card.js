@@ -737,8 +737,9 @@ var en_default = {
     rotation: "Rotation",
     auto_rotate: "Change cards automatically",
     interval: "Interval",
-    effect: "Transition",
-    transition_time: "Transition time",
+    transition_section: "Transition",
+    effect: "Style",
+    transition_time: "Duration",
     slide_direction: "Slide direction",
     hidden_cards: "Hidden cards",
     hidden_cards_helper: "Frozen cards update only when they are shown, which saves the device's resources",
@@ -790,8 +791,9 @@ var fi_default = {
     rotation: "Vuorottelu",
     auto_rotate: "Vaihda kortteja automaattisesti",
     interval: "Vaihtov\xE4li",
-    effect: "Siirtym\xE4",
-    transition_time: "Siirtym\xE4n kesto",
+    transition_section: "Siirtym\xE4",
+    effect: "Tyyli",
+    transition_time: "Kesto",
     slide_direction: "Liukusuunta",
     hidden_cards: "Piilossa olevat kortit",
     hidden_cards_helper: "J\xE4\xE4dytetyt kortit p\xE4ivittyv\xE4t vasta n\xE4kyviin tullessaan, mik\xE4 s\xE4\xE4st\xE4\xE4 laitteen resursseja",
@@ -908,15 +910,6 @@ function schema(viewer, data) {
       schema: [
         { name: "auto_rotate", selector: { boolean: {} } },
         ...data.auto_rotate !== false ? [seconds("interval", MIN_INTERVAL)] : [],
-        select("effect", EFFECTS),
-        ...data.effect !== "none" ? [
-          {
-            name: "transition_time",
-            required: true,
-            selector: { number: { min: MIN_TRANSITION_TIME, step: 0.1, mode: "box", unit_of_measurement: "s" } }
-          }
-        ] : [],
-        ...data.effect === "slide" ? [select("slide_direction", DIRECTIONS)] : [],
         select("hidden_cards", HIDDEN_CARDS)
       ]
     },
@@ -929,6 +922,27 @@ function schema(viewer, data) {
         ...data.indicator !== "none" ? [select("indicator_position", POSITIONS), select("indicator_placement", PLACEMENTS)] : []
       ]
     },
+    // Without automatic changes, only a tapped dot or an arrow key on one uses the transition, as a drag always slides.
+    ...data.auto_rotate !== false || data.swipe && data.indicator === "dots" ? [
+      {
+        type: "expandable",
+        name: "transition_section",
+        flatten: true,
+        schema: [
+          select("effect", EFFECTS),
+          ...data.effect !== "none" ? [
+            {
+              name: "transition_time",
+              required: true,
+              selector: {
+                number: { min: MIN_TRANSITION_TIME, step: 0.1, mode: "box", unit_of_measurement: "s" }
+              }
+            }
+          ] : [],
+          ...data.effect === "slide" ? [select("slide_direction", DIRECTIONS)] : []
+        ]
+      }
+    ] : [],
     ...data.auto_rotate !== false ? [
       {
         type: "expandable",
@@ -1444,7 +1458,9 @@ var RotatingCard = class extends i4 {
   static async getConfigElement() {
     const helpers = await window.loadCardHelpers();
     const stack = await helpers.createCardElement({ type: "vertical-stack", cards: [] });
-    await stack.constructor.getConfigElement();
+    await customElements.whenDefined(stack.localName);
+    const Stack = customElements.get(stack.localName);
+    await Stack.getConfigElement();
     return document.createElement("rotating-card-editor");
   }
   static getStubConfig() {

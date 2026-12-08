@@ -80,17 +80,6 @@ function schema(viewer: string, data: FormData) {
             schema: [
                 { name: "auto_rotate", selector: { boolean: {} } },
                 ...(data.auto_rotate !== false ? [seconds("interval", MIN_INTERVAL)] : []),
-                select("effect", EFFECTS),
-                ...(data.effect !== "none"
-                    ? [
-                          {
-                              name: "transition_time",
-                              required: true,
-                              selector: { number: { min: MIN_TRANSITION_TIME, step: 0.1, mode: "box", unit_of_measurement: "s" } },
-                          },
-                      ]
-                    : []),
-                ...(data.effect === "slide" ? [select("slide_direction", DIRECTIONS)] : []),
                 select("hidden_cards", HIDDEN_CARDS),
             ],
         },
@@ -103,6 +92,31 @@ function schema(viewer: string, data: FormData) {
                 ...(data.indicator !== "none" ? [select("indicator_position", POSITIONS), select("indicator_placement", PLACEMENTS)] : []),
             ],
         },
+        // Without automatic changes, only a tapped dot or an arrow key on one uses the transition, as a drag always slides.
+        ...(data.auto_rotate !== false || (data.swipe && data.indicator === "dots")
+            ? [
+                  {
+                      type: "expandable",
+                      name: "transition_section",
+                      flatten: true,
+                      schema: [
+                          select("effect", EFFECTS),
+                          ...(data.effect !== "none"
+                              ? [
+                                    {
+                                        name: "transition_time",
+                                        required: true,
+                                        selector: {
+                                            number: { min: MIN_TRANSITION_TIME, step: 0.1, mode: "box", unit_of_measurement: "s" },
+                                        },
+                                    },
+                                ]
+                              : []),
+                          ...(data.effect === "slide" ? [select("slide_direction", DIRECTIONS)] : []),
+                      ],
+                  },
+              ]
+            : []),
         ...(data.auto_rotate !== false
             ? [
                   {
