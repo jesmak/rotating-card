@@ -602,6 +602,22 @@ describe("swiping", () => {
         expect(active(element)).toBe(1);
     });
 
+    it("takes the touch from the browser only for a sideways drag", async () => {
+        for (const [x, y, taken] of [
+            [100, 160, true],
+            [190, 250, false],
+        ] as const) {
+            const stage = (await swipeable({})).shadowRoot!.querySelector(".stage")!;
+            const pointer = (type: string, clientX: number, clientY: number) =>
+                new PointerEvent(type, { pointerId: 1, pointerType: "touch", clientX, clientY, bubbles: true, composed: true });
+            stage.dispatchEvent(pointer("pointerdown", 200, 150));
+            stage.dispatchEvent(pointer("pointermove", x, y));
+            const touch = new Event("touchmove", { bubbles: true, cancelable: true });
+            stage.dispatchEvent(touch);
+            expect(touch.defaultPrevented).toBe(taken);
+        }
+    });
+
     it("starts a swipe only in its area, except on the strip of an indicator outside", async () => {
         const element = await swipeable({ swipe_area: "bottom_half", indicator_placement: "outside" });
         drag(huiCards(element)[0], [300, 100], [100, 100]);

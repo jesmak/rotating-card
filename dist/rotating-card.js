@@ -1493,6 +1493,18 @@ var RotatingCard = class extends i4 {
       this._finishSlide();
       this._schedule();
     };
+    /**
+     * Keeps a sideways drag from the browser. The frame's touch-action doesn't reach into a card that is a scroll container
+     * of its own, as the markdown card is, and there the browser would take the drag for panning and cancel it.
+     */
+    this._touchMove = {
+      handleEvent: (event) => {
+        if (this._drag?.sideways && event.cancelable) {
+          event.preventDefault();
+        }
+      },
+      passive: false
+    };
     /** The click that ends a drag is swallowed, so a swipe over a button doesn't also press it. */
     this._swallowDragClick = (event) => {
       if (this._dragged) {
@@ -1667,6 +1679,7 @@ var RotatingCard = class extends i4 {
                 @pointermove=${this._onPointerMove}
                 @pointerup=${this._onPointerUp}
                 @pointercancel=${this._onPointerCancel}
+                @touchmove=${s4.swipe ? this._touchMove : A}
                 @click=${this._swallowDragClick}
             >
                 ${strip("top")}

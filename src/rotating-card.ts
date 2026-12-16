@@ -297,6 +297,7 @@ export class RotatingCard extends LitElement {
                 @pointermove=${this._onPointerMove}
                 @pointerup=${this._onPointerUp}
                 @pointercancel=${this._onPointerCancel}
+                @touchmove=${s.swipe ? this._touchMove : nothing}
                 @click=${this._swallowDragClick}
             >
                 ${strip("top")}
@@ -826,6 +827,19 @@ export class RotatingCard extends LitElement {
         this._stage()?.classList.remove("dragging");
         this._finishSlide();
         this._schedule();
+    };
+
+    /**
+     * Keeps a sideways drag from the browser. The frame's touch-action doesn't reach into a card that is a scroll container
+     * of its own, as the markdown card is, and there the browser would take the drag for panning and cancel it.
+     */
+    private _touchMove = {
+        handleEvent: (event: TouchEvent): void => {
+            if (this._drag?.sideways && event.cancelable) {
+                event.preventDefault();
+            }
+        },
+        passive: false,
     };
 
     /** The click that ends a drag is swallowed, so a swipe over a button doesn't also press it. */
