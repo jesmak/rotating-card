@@ -23,6 +23,7 @@ import {
     type ChildConfig,
     type RotatingCardConfig,
 } from "./config";
+import { dropdown, helperOf } from "./editor-parts";
 import { browserLanguage, translate } from "./localize/localize";
 
 /** The event the editor sends when a card's tab is chosen, so the preview shows that card. */
@@ -55,17 +56,9 @@ export const DEFAULTS: Record<string, unknown> = {
 
 type FormData = Record<string, unknown>;
 
-function schema(viewer: string, data: FormData) {
-    const select = (name: string, options: readonly string[], texts = name) => ({
-        name,
-        required: true,
-        selector: {
-            select: {
-                mode: "dropdown",
-                options: options.map((value) => ({ value, label: translate(viewer, `editor.options.${texts}.${value}`) })),
-            },
-        },
-    });
+export function schema(viewer: string, data: FormData) {
+    const text = (key: string) => translate(viewer, key);
+    const select = (name: string, values: readonly string[]) => dropdown(name, values, text);
     const seconds = (name: string, min: number) => ({
         name,
         required: true,
@@ -83,17 +76,8 @@ function schema(viewer: string, data: FormData) {
                 select("hidden_cards", HIDDEN_CARDS),
             ],
         },
-        {
-            type: "expandable",
-            name: "indicator_section",
-            flatten: true,
-            schema: [
-                select("indicator", INDICATORS),
-                ...(data.indicator !== "none" ? [select("indicator_position", POSITIONS), select("indicator_placement", PLACEMENTS)] : []),
-            ],
-        },
-        // Without automatic changes, only a tapped dot or an arrow key on one uses the transition, as a drag always slides.
-        ...(data.auto_rotate !== false || (data.swipe && data.indicator === "dots")
+        // Without automatic changes, only a tapped dot or an arrow key uses the transition, as a drag always slides.
+        ...(data.auto_rotate !== false || data.swipe
             ? [
                   {
                       type: "expandable",
@@ -117,6 +101,17 @@ function schema(viewer: string, data: FormData) {
                   },
               ]
             : []),
+        {
+            type: "expandable",
+            name: "indicator_section",
+            flatten: true,
+            schema: [
+                select("indicator", INDICATORS),
+                ...(data.indicator === "dots" || (data.indicator === "timeline" && data.auto_rotate !== false)
+                    ? [select("indicator_position", POSITIONS), select("indicator_placement", PLACEMENTS)]
+                    : []),
+            ],
+        },
         ...(data.auto_rotate !== false
             ? [
                   {
@@ -125,12 +120,7 @@ function schema(viewer: string, data: FormData) {
                       flatten: true,
                       schema: [
                           { name: "countdown", selector: { boolean: {} } },
-                          ...(data.countdown
-                              ? [
-                                    select("countdown_position", POSITIONS, "indicator_position"),
-                                    select("countdown_placement", PLACEMENTS, "indicator_placement"),
-                                ]
-                              : []),
+                          ...(data.countdown ? [select("countdown_position", POSITIONS), select("countdown_placement", PLACEMENTS)] : []),
                       ],
                   },
               ]
@@ -215,11 +205,7 @@ export class RotatingCardEditor extends LitElement {
                 .data=${data}
                 .schema=${schema(viewer, data)}
                 .computeLabel=${(entry: { name: string }) => translate(viewer, `editor.${entry.name}`)}
-                .computeHelper=${(entry: { name: string }) => {
-                    const key = `editor.${entry.name}_helper`;
-                    const text = translate(viewer, key);
-                    return text === key ? undefined : text;
-                }}
+                .computeHelper=${(entry: { name: string }) => helperOf((key) => translate(viewer, key), entry.name)}
                 @value-changed=${this._formChanged}
             ></ha-form>
             <div class="toolbar">

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { cardInterval, settings } from "../src/config";
-import { configFromForm, withCardInterval } from "../src/editor";
+import { DEFAULTS, configFromForm, schema, withCardInterval } from "../src/editor";
 import { claimsSideways, inSwipeArea, nextIndex } from "../src/navigation";
 
 const card = { type: "markdown", content: "A" };
@@ -31,7 +31,7 @@ describe("settings", () => {
 
     it("refuse what can't be meant, naming the option", () => {
         expect(() => settings({ type: "x" } as never)).toThrow("cards");
-        expect(() => settings({ type: "x", cards: [{} as never] })).toThrow("cards[0]");
+        expect(() => settings({ type: "x", cards: [{} as never] })).toThrow("Card 1 needs a type");
         expect(() => settings({ type: "x", cards: [], interval: 0 })).toThrow("interval");
         expect(() => settings({ type: "x", cards: [], effect: "spin" as never })).toThrow("effect must be one of fade, slide, none");
         expect(() => settings({ type: "x", cards: [], resume_after: -1 })).toThrow("resume_after");
@@ -42,6 +42,15 @@ describe("settings", () => {
             "slide_direction must be one of left, right, up, down",
         );
         expect(settings({ type: "x", cards: [], resume_after: 0 }).resumeAfter).toBe(0);
+    });
+
+    it("refuse in the page's language", () => {
+        document.documentElement.lang = "fi";
+        try {
+            expect(() => settings({ type: "x", cards: [], interval: 0 })).toThrow("Asetuksen interval on oltava luku, vähintään 1");
+        } finally {
+            document.documentElement.lang = "";
+        }
     });
 
     it("take a card's own interval over the shared one, no shorter than a second", () => {
@@ -131,6 +140,38 @@ describe("claimsSideways", () => {
 
 describe("the editor", () => {
     const config = { type: "custom:rotating-card", cards: [card] };
+
+    it("has a text for every choice", () => {
+        const all = { indicator: "dots", countdown: true, swipe: true, effect: "slide" };
+        const labels = JSON.stringify(schema("fi", all)).match(/"label":"[^"]*"/g)!;
+        expect(labels).toHaveLength(26);
+        for (const label of labels) expect(label).not.toContain("editor.");
+    });
+
+    it("has the card's own defaults", () => {
+        const bare = { type: "x", cards: [] };
+        expect(settings({ ...bare, ...DEFAULTS })).toEqual(settings(bare));
+        expect(configFromForm(bare, DEFAULTS)).toEqual(bare);
+    });
+
+    it("offers the indicator's place only for one that is drawn", () => {
+        const fields = (data: Record<string, unknown>) => {
+            const section = schema("en", data).find((field) => field.name === "indicator_section") as { schema: { name: string }[] };
+            return section.schema.map((field) => field.name);
+        };
+        const all = ["indicator", "indicator_position", "indicator_placement"];
+        expect(fields({ auto_rotate: false, indicator: "dots" })).toEqual(all);
+        expect(fields({ auto_rotate: true, indicator: "timeline" })).toEqual(all);
+        expect(fields({ auto_rotate: false, indicator: "timeline" })).toEqual(["indicator"]);
+        expect(fields({ auto_rotate: true, indicator: "none" })).toEqual(["indicator"]);
+    });
+
+    it("offers the transition whenever something uses it", () => {
+        const sections = (data: object) => schema("en", data as never).map((field) => field.name);
+        expect(sections({ auto_rotate: true, indicator: "none" })).toContain("transition_section");
+        expect(sections({ auto_rotate: false, swipe: true, indicator: "none" })).toContain("transition_section");
+        expect(sections({ auto_rotate: false, swipe: false, indicator: "dots" })).not.toContain("transition_section");
+    });
 
     it("leaves defaults out of the config and keeps the cards last", () => {
         const next = configFromForm(config, { interval: 10, effect: "slide", swipe: false, indicator: "dots" });

@@ -148,7 +148,7 @@ describe("the rotation", () => {
         document.dispatchEvent(new Event("visibilitychange"));
         await tick(element, 60000);
         expect(active(element)).toBe(0);
-        visibility.mockReturnValue("visible");
+        visibility.mockRestore();
         document.dispatchEvent(new Event("visibilitychange"));
         await tick(element, 5999);
         expect(active(element)).toBe(0);
@@ -170,6 +170,39 @@ describe("the rotation", () => {
         expect(huiCards(frozen).map((card, index) => card.received - before[index])).toEqual([1, 0, 0]);
     });
 
+    it("gives a frozen card the current state when it takes the place of one that hides", async () => {
+        const element = await mount({ hidden_cards: "frozen" });
+        const current = { language: "en" };
+        element.hass = current;
+        await element.updateComplete;
+        expect(huiCards(element)[1].hass).not.toBe(current);
+        huiCards(element)[0].setAttribute("hidden", "");
+        huiCards(element)[0].dispatchEvent(new Event("card-visibility-changed", { bubbles: true }));
+        await element.updateComplete;
+        expect(active(element)).toBe(1);
+        expect(huiCards(element)[1].hass).toBe(current);
+    });
+
+    it("takes the arrow keys on a dot, moves the focus along and holds the rotation", async () => {
+        const element = await mount({ interval: 5, swipe: true, resume_after: 30, effect: "none" });
+        const root = element.shadowRoot!;
+        const press = async (key: string) => {
+            root.querySelector(".dot.on")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+            await element.updateComplete;
+            await Promise.resolve();
+        };
+        await press("ArrowRight");
+        expect(active(element)).toBe(1);
+        expect(root.activeElement).toBe(root.querySelectorAll(".dot")[1]);
+        await press("ArrowLeft");
+        await press("ArrowLeft");
+        expect(active(element)).toBe(2);
+        await tick(element, 34999);
+        expect(active(element)).toBe(2);
+        await tick(element, 1);
+        expect(active(element)).toBe(0);
+    });
+
     it("jumps to a tapped dot when swiping is on, and holds the rotation for resume_after", async () => {
         const element = await mount({ interval: 5, swipe: true, resume_after: 30 });
         const dots = element.shadowRoot!.querySelectorAll<HTMLButtonElement>("button.dot");
@@ -184,8 +217,8 @@ describe("the rotation", () => {
         expect(active(element)).toBe(0);
     });
 
-    // An effect's or an indicator's name given as a bare class once made the stage a slide and the overlay a dot group,
-    // which hid the stage and let the overlay take every tap meant for the card under it.
+    // "slide", "dots" and "timeline" are classes of parts of their own, so the stage and the overlay take a setting's name
+    // only with a prefix. As bare classes they would hide the stage and let the overlay take the taps meant for the card.
     it.each(["fade", "slide", "none"] as const)("keeps the %s effect's class off the slides' and the dots' names", async (effect) => {
         for (const indicator of ["dots", "timeline"] as const) {
             const element = await mount({ effect, indicator });
@@ -209,8 +242,29 @@ describe("the size", () => {
         expect((await mount({})).getGridOptions()).toEqual({ rows: 4, columns: 6 });
         expect((await mount({ indicator_placement: "outside" })).getGridOptions()).toMatchObject({ rows: 5 });
         expect((await mount({ indicator: "none", indicator_placement: "outside" })).getGridOptions()).toMatchObject({ rows: 4 });
-        expect((await mount({ height: 230 })).getGridOptions()).toMatchObject({ rows: 4 });
-        expect((await mount({ height: 230, indicator_placement: "outside" })).getGridOptions()).toMatchObject({ rows: 5 });
+        expect((await mount({ height: 330 })).getGridOptions()).toMatchObject({ rows: 6 });
+        expect((await mount({ height: 330, indicator_placement: "outside" })).getGridOptions()).toMatchObject({ rows: 7 });
+    });
+
+    it("is never fewer rows than one of its cards needs, unless a height in pixels says so", async () => {
+        const needs = async (config: Partial<RotatingCardConfig>, ...options: object[]) => {
+            const element = await mount({ cards: cards(options.length), ...config });
+            huiCards(element).forEach((child, index) => (child.getGridOptions = () => options[index] as never));
+            return element.getGridOptions();
+        };
+        expect(await needs({}, { rows: 4, min_rows: 4 }, { rows: 5, min_rows: 2 })).toEqual({ rows: 5, min_rows: 4 });
+        expect(await needs({ indicator_placement: "outside" }, { rows: 4, min_rows: 4 })).toEqual({ rows: 5, min_rows: 5 });
+        expect(await needs({}, { min_rows: 3 })).toEqual({ rows: "auto", min_rows: 3 });
+        expect(await needs({ height: 120 }, { rows: 4, min_rows: 4 })).toEqual({ rows: 2, min_rows: 2 });
+    });
+
+    it("follows its tallest card when one of them asks for no number of rows", async () => {
+        const options = [{ rows: 4, min_rows: 4 }, { min_rows: 2 }, { rows: "auto" }];
+        for (const other of options.slice(1)) {
+            const element = await mount({ cards: cards(2), indicator_placement: "outside" });
+            huiCards(element).forEach((child, index) => (child.getGridOptions = () => [options[0], other][index] as never));
+            expect(element.getGridOptions()).toEqual({ rows: "auto", min_rows: 5 });
+        }
     });
 
     it("is the height it is given outside a sections view, and its cards' own in one", async () => {
@@ -379,12 +433,12 @@ describe("the countdown", () => {
     it("stops counting while the rotation is held, and goes on from where it was", async () => {
         const element = await mount({ interval: 5, countdown: true, swipe: true, resume_after: 10 });
         await tick(element, 2000);
-        Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+        const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
         document.dispatchEvent(new Event("visibilitychange"));
         await element.updateComplete;
         expect(value(element)!.classList.contains("paused")).toBe(true);
         expect(value(element)!.style.animationDelay).toBe("-2000ms");
-        Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+        visibility.mockRestore();
         document.dispatchEvent(new Event("visibilitychange"));
         await element.updateComplete;
         expect(value(element)!.classList.contains("paused")).toBe(false);
@@ -514,6 +568,29 @@ describe("swiping", () => {
         drag(huiCards(element)[1], [100, 150], [300, 150]);
         await element.updateComplete;
         expect(active(element)).toBe(0);
+    });
+
+    it("takes the arrow keys on the card itself when there are no dots to focus, but not from a card inside", async () => {
+        const press = (on: Element, key: string) => on.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, composed: true }));
+        const element = await swipeable({ indicator: "none", auto_rotate: false });
+        const frame = element.shadowRoot!.querySelector<HTMLElement>(".frame")!;
+        expect(frame.getAttribute("tabindex")).toBe("0");
+        expect(frame.getAttribute("aria-label")).toBe("Card 1 of 3");
+        press(frame, "ArrowRight");
+        await element.updateComplete;
+        expect(active(element)).toBe(1);
+        expect(frame.getAttribute("aria-label")).toBe("Card 2 of 3");
+        press(huiCards(element)[1], "ArrowRight");
+        await element.updateComplete;
+        expect(active(element)).toBe(1);
+        press(frame, "ArrowLeft");
+        await element.updateComplete;
+        expect(active(element)).toBe(0);
+        for (const config of [{}, { swipe: false, indicator: "none" as const }]) {
+            const plain = (await swipeable(config)).shadowRoot!.querySelector(".frame")!;
+            expect(plain.hasAttribute("tabindex")).toBe(false);
+            expect(plain.hasAttribute("role")).toBe(false);
+        }
     });
 
     it("leaves a drag that goes more up or down than sideways to the page", async () => {
@@ -674,5 +751,56 @@ describe("the editor", () => {
         );
         expect((await pending).localName).toBe("rotating-card-editor");
         expect(parts).toHaveBeenCalledOnce();
+    });
+});
+
+describe("under reduced motion", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+        document.body.replaceChildren();
+    });
+
+    it("moves the timeline once a second, still ending with the card", async () => {
+        const element = await mount({ indicator: "timeline", interval: 4.5 });
+        const style = element.shadowRoot!.querySelector<HTMLElement>(".fill")!.getAttribute("style")!;
+        expect(style).toContain("animation-duration:5000ms");
+        expect(style).toContain("animation-delay:-500ms");
+        expect(style).toContain("steps(5)");
+    });
+
+    it.each(["fade", "slide"] as const)("changes the card at once instead of a %s", async (effect) => {
+        const element = await mount({ effect, indicator: "timeline", interval: 5 });
+        await tick(element, 5000);
+        expect(active(element)).toBe(1);
+        expect(element.shadowRoot!.querySelector(".timeline")!.classList.contains("hidden")).toBe(false);
+        // The next card's interval starts at the change itself, with no transition to wait for.
+        await tick(element, 5000);
+        expect(active(element)).toBe(2);
+    });
+
+    it("ends a swipe without a slide", async () => {
+        const element = await mount({ swipe: true });
+        const stage = element.shadowRoot!.querySelector<HTMLElement>(".stage")!;
+        Object.defineProperty(stage, "clientWidth", { value: 400 });
+        stage.getBoundingClientRect = () => ({ top: 0, height: 300, left: 0, width: 400 }) as DOMRect;
+        const on = huiCards(element)[0];
+        for (const [type, x] of [
+            ["pointerdown", 300],
+            ["pointermove", 200],
+            ["pointerup", 100],
+        ] as const) {
+            on.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: x, clientY: 150, bubbles: true, composed: true }));
+        }
+        await element.updateComplete;
+        expect(active(element)).toBe(1);
+        expect(stage.classList.contains("moving")).toBe(false);
+        for (const slide of element.shadowRoot!.querySelectorAll<HTMLElement>(".slide")) {
+            expect(slide.style.transform).toBe("");
+        }
     });
 });

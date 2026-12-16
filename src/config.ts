@@ -1,3 +1,5 @@
+import { browserLanguage, translate } from "./localize/localize";
+
 export const EFFECTS = ["fade", "slide", "none"] as const;
 export const DIRECTIONS = ["left", "right", "up", "down"] as const;
 export const INDICATORS = ["dots", "timeline", "none"] as const;
@@ -6,12 +8,12 @@ export const PLACEMENTS = ["inside", "outside"] as const;
 export const HIDDEN_CARDS = ["live", "frozen"] as const;
 export const SWIPE_AREAS = ["all", "top_half", "bottom_half", "top_third", "middle_third", "bottom_third"] as const;
 
-export type Effect = (typeof EFFECTS)[number];
-export type Direction = (typeof DIRECTIONS)[number];
-export type Indicator = (typeof INDICATORS)[number];
-export type Position = (typeof POSITIONS)[number];
-export type Placement = (typeof PLACEMENTS)[number];
-export type HiddenCards = (typeof HIDDEN_CARDS)[number];
+type Effect = (typeof EFFECTS)[number];
+type Direction = (typeof DIRECTIONS)[number];
+type Indicator = (typeof INDICATORS)[number];
+type Position = (typeof POSITIONS)[number];
+type Placement = (typeof PLACEMENTS)[number];
+type HiddenCards = (typeof HIDDEN_CARDS)[number];
 export type SwipeArea = (typeof SWIPE_AREAS)[number];
 
 /** A child card's config, as Home Assistant's own stacks take it. */
@@ -77,14 +79,19 @@ export const MIN_TRANSITION_TIME = 0.1;
 /** The shortest interval, so a typo of 0 or 0.1 doesn't spin the card and the browser with it. */
 export const MIN_INTERVAL = 1;
 
+/** The card has no language of its own yet when Home Assistant gives it a config, so the page's is used. */
+function refuse(key: string, values: Record<string, string> = {}): never {
+    throw new Error(translate(browserLanguage(), `common.${key}`).replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? ""));
+}
+
 /** Reads a config the way the card uses it. Throws on what can't be meant, so Home Assistant shows the error. */
 export function settings(config: RotatingCardConfig): Settings {
     if (!config || !Array.isArray(config.cards)) {
-        throw new Error("cards must be a list of cards");
+        refuse("invalid_cards");
     }
     config.cards.forEach((card, index) => {
         if (!card || typeof card !== "object" || typeof card.type !== "string") {
-            throw new Error(`cards[${index}] must be a card with a type`);
+            refuse("invalid_card", { n: String(index + 1) });
         }
     });
     return {
@@ -119,7 +126,7 @@ function atLeast(value: unknown, name: string, fallback: number, least: number):
         return fallback;
     }
     if (typeof value !== "number" || !Number.isFinite(value) || value < least) {
-        throw new Error(`${name} must be a number of at least ${least}`);
+        refuse("invalid_number", { name, least: String(least) });
     }
     return value;
 }
@@ -129,7 +136,7 @@ function choice<T extends string>(value: unknown, name: string, options: readonl
         return fallback;
     }
     if (!options.includes(value as T)) {
-        throw new Error(`${name} must be one of ${options.join(", ")}`);
+        refuse("invalid_choice", { name, options: options.join(", ") });
     }
     return value as T;
 }

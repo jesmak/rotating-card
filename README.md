@@ -92,20 +92,24 @@ The indicator's dots, or its timeline, are in the theme's primary colour. Inside
 background of the card's own colour 4 px from its edge, which keeps them readable over whatever the card has there.
 The timeline runs along the edge itself, within its corners. Both still cover that part of the card, so `outside` is
 the choice for a card with something it needs at that edge. Outside, the indicator takes a strip of 14 px (dots) or
-11 px (timeline).
+12 px (timeline).
 
 The countdown shows the whole seconds left, in the theme's secondary text colour. It reaches 0 as the cards change,
 and shows 0 until the next card has come in. In the same place as the dots, the two share one background, the dots
 first. With the timeline, the seconds sit on a background of their own on the timeline's inner side. Outside, the
 countdown alone takes a strip of 22 px, and with the timeline 30 px.
 
+Where the system asks for reduced motion, the cards change without a transition and the timeline moves once a second.
+
 ## Size
 
 The rotating card decides its size, and its cards live with it, like the cards of a stack in a fixed space.
 
 - **In a sections view** its size is the layout tab's rows and columns. Until you set them, it asks for the largest
-  rows and columns of its cards, and one row more for an indicator outside. A `height` given for another view counts
-  here as the whole rows it rounds up to.
+  rows and columns of its cards, and one row more for an indicator or a countdown outside. When one
+  of its cards asks for no number of rows, such as a list that grows with what it holds, it is as tall as its tallest
+  card instead. The layout tab doesn't go under the rows one of its cards needs. A `height` given for another view
+  counts here as the whole rows it rounds up to.
 - **Elsewhere** it is `height` pixels tall when you give one. Without it, it is as tall as its tallest card.
 
 Each card gets a box of that size. A card that fills the room it is given fills the whole box, and one that doesn't sits
@@ -120,8 +124,9 @@ state before it is passed over.
 ## Swiping
 
 With `swipe` on, a swipe sideways changes the card, the tapped dots jump to their card, and the arrow keys change it
-while a dot has focus. The card follows the finger and slides sideways whatever `effect` and `slide_direction` say. After a swipe or a tap, the
-card on show stays for `resume_after` seconds plus its full interval, and the timeline and the countdown count both.
+while a dot has focus, or the card itself when it has no dots. The card follows the finger and slides sideways whatever
+`effect` and `slide_direction` say. After a swipe, a tap or an arrow key, the card on show stays for `resume_after`
+seconds plus its full interval, and the timeline and the countdown count both.
 
 Swipes up and down are left to the page, so a phone still scrolls. A tap that isn't a swipe goes to the card under it.
 

@@ -659,71 +659,6 @@ var i6 = e5(class extends i5 {
   }
 });
 
-// src/config.ts
-var EFFECTS = ["fade", "slide", "none"];
-var DIRECTIONS = ["left", "right", "up", "down"];
-var INDICATORS = ["dots", "timeline", "none"];
-var POSITIONS = ["bottom", "top"];
-var PLACEMENTS = ["inside", "outside"];
-var HIDDEN_CARDS = ["live", "frozen"];
-var SWIPE_AREAS = ["all", "top_half", "bottom_half", "top_third", "middle_third", "bottom_third"];
-var DEFAULT_INTERVAL = 10;
-var DEFAULT_RESUME_AFTER = 30;
-var DEFAULT_TRANSITION_TIME = 0.5;
-var MIN_TRANSITION_TIME = 0.1;
-var MIN_INTERVAL = 1;
-function settings(config) {
-  if (!config || !Array.isArray(config.cards)) {
-    throw new Error("cards must be a list of cards");
-  }
-  config.cards.forEach((card, index) => {
-    if (!card || typeof card !== "object" || typeof card.type !== "string") {
-      throw new Error(`cards[${index}] must be a card with a type`);
-    }
-  });
-  return {
-    cards: config.cards,
-    autoRotate: config.auto_rotate !== false,
-    interval: atLeast(config.interval, "interval", DEFAULT_INTERVAL, MIN_INTERVAL),
-    effect: choice(config.effect, "effect", EFFECTS, "fade"),
-    transitionTime: atLeast(config.transition_time, "transition_time", DEFAULT_TRANSITION_TIME, MIN_TRANSITION_TIME),
-    direction: choice(config.slide_direction, "slide_direction", DIRECTIONS, "left"),
-    indicator: choice(config.indicator, "indicator", INDICATORS, "dots"),
-    position: choice(config.indicator_position, "indicator_position", POSITIONS, "bottom"),
-    placement: choice(config.indicator_placement, "indicator_placement", PLACEMENTS, "inside"),
-    countdown: config.countdown === true,
-    countdownPosition: choice(config.countdown_position, "countdown_position", POSITIONS, "bottom"),
-    countdownPlacement: choice(config.countdown_placement, "countdown_placement", PLACEMENTS, "inside"),
-    hiddenCards: choice(config.hidden_cards, "hidden_cards", HIDDEN_CARDS, "live"),
-    swipe: config.swipe === true,
-    swipeArea: choice(config.swipe_area, "swipe_area", SWIPE_AREAS, "all"),
-    resumeAfter: atLeast(config.resume_after, "resume_after", DEFAULT_RESUME_AFTER, 0),
-    height: config.height === void 0 ? void 0 : atLeast(config.height, "height", 0, 1)
-  };
-}
-function cardInterval(card, shared) {
-  const own = card.view_layout?.interval;
-  return typeof own === "number" && Number.isFinite(own) ? Math.max(MIN_INTERVAL, own) : shared;
-}
-function atLeast(value, name, fallback, least) {
-  if (value === void 0 || value === null) {
-    return fallback;
-  }
-  if (typeof value !== "number" || !Number.isFinite(value) || value < least) {
-    throw new Error(`${name} must be a number of at least ${least}`);
-  }
-  return value;
-}
-function choice(value, name, options, fallback) {
-  if (value === void 0 || value === null) {
-    return fallback;
-  }
-  if (!options.includes(value)) {
-    throw new Error(`${name} must be one of ${options.join(", ")}`);
-  }
-  return value;
-}
-
 // src/localize/languages/en.json
 var en_default = {
   common: {
@@ -731,7 +666,11 @@ var en_default = {
     description: "Shows its cards one at a time in the same space, changing them on a timer or by swiping",
     empty: "Add the cards to rotate",
     card_of: "Card {n} of {count}",
-    seconds_left: "{n} s"
+    seconds_left: "{n} s",
+    invalid_cards: "cards must be a list of cards",
+    invalid_card: "Card {n} needs a type",
+    invalid_number: "{name} must be a number of at least {least}",
+    invalid_choice: "{name} must be one of {options}"
   },
   editor: {
     rotation: "Rotation",
@@ -739,42 +678,52 @@ var en_default = {
     interval: "Interval",
     transition_section: "Transition",
     effect: "Style",
+    effect_fade: "Fade",
+    effect_slide: "Slide",
+    effect_none: "None",
     transition_time: "Duration",
     slide_direction: "Slide direction",
+    slide_direction_left: "Left",
+    slide_direction_right: "Right",
+    slide_direction_up: "Up",
+    slide_direction_down: "Down",
     hidden_cards: "Hidden cards",
+    hidden_cards_live: "Live",
+    hidden_cards_frozen: "Frozen",
     hidden_cards_helper: "Frozen cards update only when they are shown, which saves the device's resources",
     indicator_section: "Indicator",
     indicator: "Style",
+    indicator_dots: "Dots",
+    indicator_timeline: "Timeline",
+    indicator_none: "None",
     indicator_position: "Position",
+    indicator_position_bottom: "Bottom",
+    indicator_position_top: "Top",
     indicator_placement: "Placement",
+    indicator_placement_inside: "Inside the card",
+    indicator_placement_outside: "Outside the card",
     countdown_section: "Countdown",
     countdown: "Show the seconds until the next card",
     countdown_position: "Position",
+    countdown_position_bottom: "Bottom",
+    countdown_position_top: "Top",
     countdown_placement: "Placement",
+    countdown_placement_inside: "Inside the card",
+    countdown_placement_outside: "Outside the card",
     swipe_section: "Swiping",
     swipe: "Change cards by swiping",
     swipe_helper: "A swipe that starts on a part of a card that scrolls or pans sideways is left to the card itself",
     swipe_area: "Swipe area",
+    swipe_area_all: "Whole card",
+    swipe_area_top_half: "Top half",
+    swipe_area_bottom_half: "Bottom half",
+    swipe_area_top_third: "Top third",
+    swipe_area_middle_third: "Middle third",
+    swipe_area_bottom_third: "Bottom third",
     resume_after: "Resume rotating after",
     resume_after_helper: "After a swipe or a tap on a dot",
     card_interval: "Interval for this card",
-    card_interval_helper: "Leave empty to use the shared interval",
-    options: {
-      effect: { fade: "Fade", slide: "Slide", none: "None" },
-      slide_direction: { left: "Left", right: "Right", up: "Up", down: "Down" },
-      indicator: { dots: "Dots", timeline: "Timeline", none: "None" },
-      indicator_position: { bottom: "Bottom", top: "Top" },
-      indicator_placement: { inside: "Inside the card", outside: "Outside the card" },
-      hidden_cards: { live: "Live", frozen: "Frozen" },
-      swipe_area: {
-        all: "Whole card",
-        top_half: "Top half",
-        bottom_half: "Bottom half",
-        top_third: "Top third",
-        middle_third: "Middle third",
-        bottom_third: "Bottom third"
-      }
-    }
+    card_interval_helper: "Leave empty to use the shared interval"
   }
 };
 
@@ -785,7 +734,11 @@ var fi_default = {
     description: "N\xE4ytt\xE4\xE4 korttinsa yksi kerrallaan samassa tilassa ja vaihtaa niit\xE4 ajastetusti tai k\xE4sin pyyhk\xE4isem\xE4ll\xE4",
     empty: "Lis\xE4\xE4 vuoroteltavat kortit",
     card_of: "Kortti {n}/{count}",
-    seconds_left: "{n} s"
+    seconds_left: "{n} s",
+    invalid_cards: "Asetuksen cards on oltava luettelo kortteja",
+    invalid_card: "Kortilla {n} on oltava tyyppi",
+    invalid_number: "Asetuksen {name} on oltava luku, v\xE4hint\xE4\xE4n {least}",
+    invalid_choice: "Asetuksen {name} sallitut arvot ovat {options}"
   },
   editor: {
     rotation: "Vuorottelu",
@@ -793,42 +746,52 @@ var fi_default = {
     interval: "Vaihtov\xE4li",
     transition_section: "Siirtym\xE4",
     effect: "Tyyli",
+    effect_fade: "H\xE4ivytys",
+    effect_slide: "Liuku",
+    effect_none: "Ei siirtym\xE4\xE4",
     transition_time: "Kesto",
     slide_direction: "Liukusuunta",
+    slide_direction_left: "Vasemmalle",
+    slide_direction_right: "Oikealle",
+    slide_direction_up: "Yl\xF6s",
+    slide_direction_down: "Alas",
     hidden_cards: "Piilossa olevat kortit",
+    hidden_cards_live: "P\xE4ivittyv\xE4t",
+    hidden_cards_frozen: "J\xE4\xE4dytetyt",
     hidden_cards_helper: "J\xE4\xE4dytetyt kortit p\xE4ivittyv\xE4t vasta n\xE4kyviin tullessaan, mik\xE4 s\xE4\xE4st\xE4\xE4 laitteen resursseja",
     indicator_section: "Ilmaisin",
     indicator: "Tyyli",
+    indicator_dots: "Pisteet",
+    indicator_timeline: "Aikajana",
+    indicator_none: "Ei ilmaisinta",
     indicator_position: "Sijainti",
+    indicator_position_bottom: "Alhaalla",
+    indicator_position_top: "Ylh\xE4\xE4ll\xE4",
     indicator_placement: "Paikka",
+    indicator_placement_inside: "Kortin p\xE4\xE4ll\xE4",
+    indicator_placement_outside: "Kortin ulkopuolella",
     countdown_section: "L\xE4ht\xF6laskenta",
     countdown: "N\xE4yt\xE4 sekunnit seuraavaan korttiin",
     countdown_position: "Sijainti",
+    countdown_position_bottom: "Alhaalla",
+    countdown_position_top: "Ylh\xE4\xE4ll\xE4",
     countdown_placement: "Paikka",
+    countdown_placement_inside: "Kortin p\xE4\xE4ll\xE4",
+    countdown_placement_outside: "Kortin ulkopuolella",
     swipe_section: "Pyyhk\xE4isy",
     swipe: "Vaihda kortteja pyyhk\xE4isem\xE4ll\xE4",
     swipe_helper: "Pyyhk\xE4isy, joka alkaa sivuttain vieriv\xE4st\xE4 tai liikkuvasta kortin osasta, j\xE4tet\xE4\xE4n kortille itselleen",
     swipe_area: "Pyyhk\xE4isyalue",
+    swipe_area_all: "Koko kortti",
+    swipe_area_top_half: "Yl\xE4puolisko",
+    swipe_area_bottom_half: "Alapuolisko",
+    swipe_area_top_third: "Ylin kolmannes",
+    swipe_area_middle_third: "Keskimm\xE4inen kolmannes",
+    swipe_area_bottom_third: "Alin kolmannes",
     resume_after: "Jatka vuorottelua",
     resume_after_helper: "Pyyhk\xE4isyn tai pisteen napauttamisen j\xE4lkeen",
     card_interval: "T\xE4m\xE4n kortin vaihtov\xE4li",
-    card_interval_helper: "Tyhj\xE4n\xE4 k\xE4ytet\xE4\xE4n yhteist\xE4 vaihtov\xE4li\xE4",
-    options: {
-      effect: { fade: "H\xE4ivytys", slide: "Liuku", none: "Ei siirtym\xE4\xE4" },
-      slide_direction: { left: "Vasemmalle", right: "Oikealle", up: "Yl\xF6s", down: "Alas" },
-      indicator: { dots: "Pisteet", timeline: "Aikajana", none: "Ei ilmaisinta" },
-      indicator_position: { bottom: "Alhaalla", top: "Ylh\xE4\xE4ll\xE4" },
-      indicator_placement: { inside: "Kortin p\xE4\xE4ll\xE4", outside: "Kortin ulkopuolella" },
-      hidden_cards: { live: "P\xE4ivittyv\xE4t", frozen: "J\xE4\xE4dytetyt" },
-      swipe_area: {
-        all: "Koko kortti",
-        top_half: "Yl\xE4puolisko",
-        bottom_half: "Alapuolisko",
-        top_third: "Ylin kolmannes",
-        middle_third: "Keskimm\xE4inen kolmannes",
-        bottom_third: "Alin kolmannes"
-      }
-    }
+    card_interval_helper: "Tyhj\xE4n\xE4 k\xE4ytet\xE4\xE4n yhteist\xE4 vaihtov\xE4li\xE4"
   }
 };
 
@@ -866,6 +829,88 @@ function browserLanguage() {
   return document.documentElement.lang || navigator.language || "en";
 }
 
+// src/config.ts
+var EFFECTS = ["fade", "slide", "none"];
+var DIRECTIONS = ["left", "right", "up", "down"];
+var INDICATORS = ["dots", "timeline", "none"];
+var POSITIONS = ["bottom", "top"];
+var PLACEMENTS = ["inside", "outside"];
+var HIDDEN_CARDS = ["live", "frozen"];
+var SWIPE_AREAS = ["all", "top_half", "bottom_half", "top_third", "middle_third", "bottom_third"];
+var DEFAULT_INTERVAL = 10;
+var DEFAULT_RESUME_AFTER = 30;
+var DEFAULT_TRANSITION_TIME = 0.5;
+var MIN_TRANSITION_TIME = 0.1;
+var MIN_INTERVAL = 1;
+function refuse(key, values = {}) {
+  throw new Error(translate(browserLanguage(), `common.${key}`).replace(/\{(\w+)\}/g, (_2, name) => values[name] ?? ""));
+}
+function settings(config) {
+  if (!config || !Array.isArray(config.cards)) {
+    refuse("invalid_cards");
+  }
+  config.cards.forEach((card, index) => {
+    if (!card || typeof card !== "object" || typeof card.type !== "string") {
+      refuse("invalid_card", { n: String(index + 1) });
+    }
+  });
+  return {
+    cards: config.cards,
+    autoRotate: config.auto_rotate !== false,
+    interval: atLeast(config.interval, "interval", DEFAULT_INTERVAL, MIN_INTERVAL),
+    effect: choice(config.effect, "effect", EFFECTS, "fade"),
+    transitionTime: atLeast(config.transition_time, "transition_time", DEFAULT_TRANSITION_TIME, MIN_TRANSITION_TIME),
+    direction: choice(config.slide_direction, "slide_direction", DIRECTIONS, "left"),
+    indicator: choice(config.indicator, "indicator", INDICATORS, "dots"),
+    position: choice(config.indicator_position, "indicator_position", POSITIONS, "bottom"),
+    placement: choice(config.indicator_placement, "indicator_placement", PLACEMENTS, "inside"),
+    countdown: config.countdown === true,
+    countdownPosition: choice(config.countdown_position, "countdown_position", POSITIONS, "bottom"),
+    countdownPlacement: choice(config.countdown_placement, "countdown_placement", PLACEMENTS, "inside"),
+    hiddenCards: choice(config.hidden_cards, "hidden_cards", HIDDEN_CARDS, "live"),
+    swipe: config.swipe === true,
+    swipeArea: choice(config.swipe_area, "swipe_area", SWIPE_AREAS, "all"),
+    resumeAfter: atLeast(config.resume_after, "resume_after", DEFAULT_RESUME_AFTER, 0),
+    height: config.height === void 0 ? void 0 : atLeast(config.height, "height", 0, 1)
+  };
+}
+function cardInterval(card, shared) {
+  const own = card.view_layout?.interval;
+  return typeof own === "number" && Number.isFinite(own) ? Math.max(MIN_INTERVAL, own) : shared;
+}
+function atLeast(value, name, fallback, least) {
+  if (value === void 0 || value === null) {
+    return fallback;
+  }
+  if (typeof value !== "number" || !Number.isFinite(value) || value < least) {
+    refuse("invalid_number", { name, least: String(least) });
+  }
+  return value;
+}
+function choice(value, name, options, fallback) {
+  if (value === void 0 || value === null) {
+    return fallback;
+  }
+  if (!options.includes(value)) {
+    refuse("invalid_choice", { name, options: options.join(", ") });
+  }
+  return value;
+}
+
+// src/editor-parts.ts
+function helperOf(text, name) {
+  const key = `editor.${name}_helper`;
+  const helper = text(key);
+  return helper === key ? void 0 : helper;
+}
+function dropdown(name, values, text) {
+  return {
+    name,
+    required: true,
+    selector: { select: { mode: "dropdown", options: values.map((value) => ({ value, label: text(`editor.${name}_${value}`) })) } }
+  };
+}
+
 // src/editor.ts
 var EDITOR_SELECT_EVENT = "rotating-card-editor-select";
 var DEFAULTS = {
@@ -886,16 +931,8 @@ var DEFAULTS = {
   resume_after: DEFAULT_RESUME_AFTER
 };
 function schema(viewer, data) {
-  const select = (name, options, texts = name) => ({
-    name,
-    required: true,
-    selector: {
-      select: {
-        mode: "dropdown",
-        options: options.map((value) => ({ value, label: translate(viewer, `editor.options.${texts}.${value}`) }))
-      }
-    }
-  });
+  const text = (key) => translate(viewer, key);
+  const select = (name, values) => dropdown(name, values, text);
   const seconds = (name, min) => ({
     name,
     required: true,
@@ -913,17 +950,8 @@ function schema(viewer, data) {
         select("hidden_cards", HIDDEN_CARDS)
       ]
     },
-    {
-      type: "expandable",
-      name: "indicator_section",
-      flatten: true,
-      schema: [
-        select("indicator", INDICATORS),
-        ...data.indicator !== "none" ? [select("indicator_position", POSITIONS), select("indicator_placement", PLACEMENTS)] : []
-      ]
-    },
-    // Without automatic changes, only a tapped dot or an arrow key on one uses the transition, as a drag always slides.
-    ...data.auto_rotate !== false || data.swipe && data.indicator === "dots" ? [
+    // Without automatic changes, only a tapped dot or an arrow key uses the transition, as a drag always slides.
+    ...data.auto_rotate !== false || data.swipe ? [
       {
         type: "expandable",
         name: "transition_section",
@@ -943,6 +971,15 @@ function schema(viewer, data) {
         ]
       }
     ] : [],
+    {
+      type: "expandable",
+      name: "indicator_section",
+      flatten: true,
+      schema: [
+        select("indicator", INDICATORS),
+        ...data.indicator === "dots" || data.indicator === "timeline" && data.auto_rotate !== false ? [select("indicator_position", POSITIONS), select("indicator_placement", PLACEMENTS)] : []
+      ]
+    },
     ...data.auto_rotate !== false ? [
       {
         type: "expandable",
@@ -950,10 +987,7 @@ function schema(viewer, data) {
         flatten: true,
         schema: [
           { name: "countdown", selector: { boolean: {} } },
-          ...data.countdown ? [
-            select("countdown_position", POSITIONS, "indicator_position"),
-            select("countdown_placement", PLACEMENTS, "indicator_placement")
-          ] : []
+          ...data.countdown ? [select("countdown_position", POSITIONS), select("countdown_placement", PLACEMENTS)] : []
         ]
       }
     ] : [],
@@ -1023,11 +1057,7 @@ var RotatingCardEditor = class extends i4 {
                 .data=${data}
                 .schema=${schema(viewer, data)}
                 .computeLabel=${(entry) => translate(viewer, `editor.${entry.name}`)}
-                .computeHelper=${(entry) => {
-      const key = `editor.${entry.name}_helper`;
-      const text = translate(viewer, key);
-      return text === key ? void 0 : text;
-    }}
+                .computeHelper=${(entry) => helperOf((key) => translate(viewer, key), entry.name)}
                 @value-changed=${this._formChanged}
             ></ha-form>
             <div class="toolbar">
@@ -1325,6 +1355,12 @@ var RotatingCard = class extends i4 {
       this._holdAfterTouch();
       this.updateComplete.then(() => this.renderRoot.querySelector(".dot.on")?.focus());
     };
+    /** A key pressed in a card inside is that card's own. */
+    this._onFrameKey = (event) => {
+      if (event.target === event.currentTarget) {
+        this._onDotKey(event);
+      }
+    };
     this._onPageVisibility = () => this._schedule();
     this._onCardVisibility = (event) => {
       event.stopPropagation();
@@ -1332,6 +1368,7 @@ var RotatingCard = class extends i4 {
       if (!visible[this._active]) {
         const target = nextIndex(visible, this._active, 1);
         this._finishSlide();
+        this._cards[target].hass = this.hass;
         this._active = target;
         this._holdMs = 0;
         this._cycle++;
@@ -1422,6 +1459,15 @@ var RotatingCard = class extends i4 {
       const width = this._stage()?.clientWidth ?? 0;
       const step = drag.dx < 0 ? 1 : -1;
       const commit = Math.abs(drag.dx) > width * COMMIT_SHARE && drag.neighbour !== this._active;
+      if (reducedMotion()) {
+        this._finishSlide();
+        if (commit) {
+          this._active = drag.neighbour;
+          this._cycle++;
+        }
+        this._holdAfterTouch();
+        return;
+      }
       const slides = this.renderRoot.querySelectorAll(".slide");
       const current = slides[this._active];
       const next = slides[drag.neighbour];
@@ -1487,7 +1533,8 @@ var RotatingCard = class extends i4 {
   }
   /**
    * The largest of the children's own rows and columns, so a sections view gives the card the room its biggest card
-   * asks for. The layout tab sets the card's own size over it.
+   * asks for. The layout tab sets the card's own size over it, though never under the rows one of them needs. With a card
+   * that asks for no number of rows, the rows are automatic.
    */
   getGridOptions() {
     const options = this._cards.map((card) => card.getGridOptions?.() ?? {});
@@ -1496,11 +1543,17 @@ var RotatingCard = class extends i4 {
       return numbers.length ? Math.max(...numbers) : void 0;
     };
     const height = this._settings?.height;
-    let rows = height ? Math.ceil((height + 8) / 64) : most("rows");
-    if (typeof rows === "number" && this._outside()) {
-      rows += 1;
+    const numbered = options.every((option) => typeof option.rows === "number");
+    const asked = height ? Math.ceil((height + 8) / 64) : numbered ? most("rows") : void 0;
+    const least = most("min_rows");
+    const strip = this._outside() ? 1 : 0;
+    const grid = { rows: "auto" };
+    if (asked !== void 0) {
+      grid.rows = (height ? asked : Math.max(asked, least ?? 0)) + strip;
     }
-    const grid = { rows: rows ?? "auto" };
+    if (least !== void 0) {
+      grid.min_rows = (height ? Math.min(asked, least) : least) + strip;
+    }
     const columns = options.some((option) => option.columns === "full") ? "full" : most("columns");
     if (columns !== void 0) {
       grid.columns = columns;
@@ -1600,11 +1653,16 @@ var RotatingCard = class extends i4 {
                       ${content.html}
                   </div>` : A;
     };
+    const keys = s4.swipe && shown > 1 && s4.indicator !== "dots";
     const height = s4.height && this.layout !== "grid" ? `${s4.height}px` : "";
     return b2`
             <div
                 class=${e6({ frame: true, swipe: s4.swipe && shown > 1 })}
                 style=${height ? `height:${height}` : ""}
+                tabindex=${keys ? "0" : A}
+                role=${keys ? "group" : A}
+                aria-label=${keys ? this._cardOf(visible.slice(0, this._active).filter(Boolean).length, shown) : A}
+                @keydown=${keys ? this._onFrameKey : A}
                 @pointerdown=${this._onPointerDown}
                 @pointermove=${this._onPointerMove}
                 @pointerup=${this._onPointerUp}
@@ -1663,16 +1721,19 @@ var RotatingCard = class extends i4 {
     const duration = this._runLength();
     const elapsed = duration - (this._remaining ?? duration);
     const from = Math.ceil(duration / 1e3);
-    const delay = -(from * 1e3 - duration) - elapsed;
     return b2`<span class="countdown" aria-hidden="true"
             >${before}${i6(
       `${this._cycle}-${this._runs}`,
       b2`<span
                     class=${e6({ "countdown-value": true, paused: this._paused })}
-                    style=${`--rotating-card-from:${from};animation-duration:${from * 1e3}ms;animation-delay:${delay}ms;animation-timing-function:steps(${from})`}
+                    style=${`--rotating-card-from:${from};${bySeconds(duration, elapsed)}`}
                 ></span>`
     )}${after}</span
         >`;
+  }
+  /** What a screen reader calls the card at a place among those shown. */
+  _cardOf(position, count) {
+    return this._text("common.card_of").replace("{n}", String(position + 1)).replace("{count}", String(count));
   }
   _indicator(visible) {
     const s4 = this._settings;
@@ -1684,19 +1745,17 @@ var RotatingCard = class extends i4 {
         `${this._cycle}-${this._runs}`,
         b2`<div
                         class=${e6({ fill: true, paused: this._paused })}
-                        style=${`animation-duration:${duration}ms;animation-delay:${-elapsed}ms`}
+                        style=${reducedMotion() ? bySeconds(duration, elapsed) : `animation-duration:${duration}ms;animation-delay:${-elapsed}ms`}
                     ></div>`
       )}
             </div>`;
     }
     const indexes = visible.flatMap((shown, index) => shown ? [index] : []);
-    const count = indexes.length;
-    const label = (position) => this._text("common.card_of").replace("{n}", String(position + 1)).replace("{count}", String(count));
     return b2`<div class="dots" role="group" @keydown=${this._onDotKey}>
             ${indexes.map(
       (index, position) => s4.swipe ? b2`<button
                           class=${e6({ dot: true, on: index === this._active })}
-                          aria-label=${label(position)}
+                          aria-label=${this._cardOf(position, indexes.length)}
                           aria-current=${index === this._active ? "true" : "false"}
                           @click=${() => this._jump(index)}
                       ></button>` : b2`<span class=${e6({ dot: true, on: index === this._active })}></span>`
@@ -1933,6 +1992,7 @@ RotatingCard.styles = i`
             height: 100%;
         }
         .frame {
+            position: relative;
             display: flex;
             flex-direction: column;
             height: 100%;
@@ -1946,6 +2006,19 @@ RotatingCard.styles = i`
         }
         .frame.swipe {
             touch-action: pan-y;
+        }
+        .frame:focus {
+            outline: none;
+        }
+        /* Drawn over the cards, which would cover the frame's own outline. */
+        .frame:focus-visible::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: var(--ha-card-border-radius, 12px);
+            outline: 2px solid var(--primary-color);
+            outline-offset: -2px;
+            pointer-events: none;
         }
         .stage.moving {
             overflow: clip;
@@ -2038,9 +2111,6 @@ RotatingCard.styles = i`
             flex-direction: column;
             gap: 4px;
         }
-        .strip .group.with-timeline {
-            gap: 5px;
-        }
         .group.with-timeline.at-bottom {
             flex-direction: column-reverse;
         }
@@ -2117,14 +2187,14 @@ RotatingCard.styles = i`
         }
         button.dot:focus-visible {
             outline: 2px solid var(--primary-color);
-            outline-offset: 2px;
+            outline-offset: 1px;
         }
 
         .timeline {
             position: relative;
             width: 100%;
-            height: 3px;
-            background: color-mix(in srgb, var(--secondary-text-color) 15%, transparent);
+            height: 4px;
+            background: color-mix(in srgb, var(--secondary-text-color) 14%, transparent);
         }
         .timeline.hidden {
             visibility: hidden;
@@ -2195,6 +2265,11 @@ __decorateClass([
 __decorateClass([
   r5()
 ], RotatingCard.prototype, "_transitioning", 2);
+function bySeconds(duration, elapsed) {
+  const seconds = Math.ceil(duration / 1e3);
+  const delay = duration - seconds * 1e3 - elapsed;
+  return `animation-duration:${seconds * 1e3}ms;animation-delay:${delay}ms;animation-timing-function:steps(${seconds})`;
+}
 function reducedMotion() {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 }

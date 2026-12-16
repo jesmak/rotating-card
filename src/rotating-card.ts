@@ -11,7 +11,7 @@ import { COMMIT_SHARE, DRAG_SLOP, claimsSideways, inSwipeArea, nextIndex } from 
 declare const __CARD_VERSION__: string;
 const CARD_VERSION = __CARD_VERSION__;
 
-/** How long a timed change and the end of a swipe take, in milliseconds. */
+/** How long the end of a swipe and the change of a dot take, in milliseconds. */
 const SETTLE_MS = 250;
 /** How long past its time a transition may run before the card stops waiting for the browser to end it. */
 const TRANSITION_GRACE_MS = 2000;
@@ -35,11 +35,6 @@ export interface GridOptions {
     max_rows?: number;
 }
 
-/**
- * The card the editor's chosen tab shows, kept here as well as sent, since the dialog may hand the preview its new
- * config before or after the editor tells which card is chosen. The cards are compared as JSON, so only the preview of
- * the card being edited follows it.
- */
 // The countdown animates a number and shows a whole number worked out from it, which needs both properties registered.
 // An @property rule in a shadow root does nothing, so they are registered for the page, once.
 for (const [name, syntax] of [
@@ -53,6 +48,11 @@ for (const [name, syntax] of [
     }
 }
 
+/**
+ * The card the editor's chosen tab shows, kept here as well as sent, since the dialog may hand the preview its new
+ * config before or after the editor tells which card is chosen. The cards are compared as JSON, so only the preview of
+ * the card being edited follows it.
+ */
 let editorChoice: { cards: string; index: number } | undefined;
 // Stored here rather than by a card, as the editor may choose while Home Assistant has no preview made yet.
 window.addEventListener(EDITOR_SELECT_EVENT, (event) => {
@@ -144,21 +144,30 @@ export class RotatingCard extends LitElement {
 
     /**
      * The largest of the children's own rows and columns, so a sections view gives the card the room its biggest card
-     * asks for. The layout tab sets the card's own size over it.
+     * asks for. The layout tab sets the card's own size over it, though never under the rows one of them needs. With a card
+     * that asks for no number of rows, the rows are automatic.
      */
     public getGridOptions(): GridOptions {
         const options = this._cards.map((card) => card.getGridOptions?.() ?? {});
-        const most = (key: "rows" | "columns" | "min_columns"): number | undefined => {
+        const most = (key: "rows" | "min_rows" | "columns" | "min_columns"): number | undefined => {
             const numbers = options.map((option) => option[key]).filter((value): value is number => typeof value === "number");
             return numbers.length ? Math.max(...numbers) : undefined;
         };
         const height = this._settings?.height;
+        // A card that asks for no number of rows is as tall as what it holds, so the frame follows its tallest card.
+        const numbered = options.every((option) => typeof option.rows === "number");
         // A sections view's row is 56 px, with 8 px between rows.
-        let rows: number | "auto" | undefined = height ? Math.ceil((height + 8) / 64) : most("rows");
-        if (typeof rows === "number" && this._outside()) {
-            rows += 1;
+        const asked = height ? Math.ceil((height + 8) / 64) : numbered ? most("rows") : undefined;
+        const least = most("min_rows");
+        const strip = this._outside() ? 1 : 0;
+        const grid: GridOptions = { rows: "auto" };
+        if (asked !== undefined) {
+            grid.rows = (height ? asked : Math.max(asked, least ?? 0)) + strip;
         }
-        const grid: GridOptions = { rows: rows ?? "auto" };
+        if (least !== undefined) {
+            // A height given in pixels is kept, even one too low for a card.
+            grid.min_rows = (height ? Math.min(asked!, least) : least) + strip;
+        }
         const columns = options.some((option) => option.columns === "full") ? "full" : most("columns");
         if (columns !== undefined) {
             grid.columns = columns;
@@ -273,11 +282,17 @@ export class RotatingCard extends LitElement {
                   </div>`
                 : nothing;
         };
+        // Without dots to focus, the arrow keys work on the card itself.
+        const keys = s.swipe && shown > 1 && s.indicator !== "dots";
         const height = s.height && this.layout !== "grid" ? `${s.height}px` : "";
         return html`
             <div
                 class=${classMap({ frame: true, swipe: s.swipe && shown > 1 })}
                 style=${height ? `height:${height}` : ""}
+                tabindex=${keys ? "0" : nothing}
+                role=${keys ? "group" : nothing}
+                aria-label=${keys ? this._cardOf(visible.slice(0, this._active).filter(Boolean).length, shown) : nothing}
+                @keydown=${keys ? this._onFrameKey : nothing}
                 @pointerdown=${this._onPointerDown}
                 @pointermove=${this._onPointerMove}
                 @pointerup=${this._onPointerUp}
@@ -345,17 +360,22 @@ export class RotatingCard extends LitElement {
         const duration = this._runLength();
         const elapsed = duration - (this._remaining ?? duration);
         const from = Math.ceil(duration / 1000);
-        // Whole seconds, so an interval that isn't one starts its first second short and still ends on 0 with the card.
-        const delay = -(from * 1000 - duration) - elapsed;
         return html`<span class="countdown" aria-hidden="true"
             >${before}${keyed(
                 `${this._cycle}-${this._runs}`,
                 html`<span
                     class=${classMap({ "countdown-value": true, paused: this._paused })}
-                    style=${`--rotating-card-from:${from};animation-duration:${from * 1000}ms;animation-delay:${delay}ms;animation-timing-function:steps(${from})`}
+                    style=${`--rotating-card-from:${from};${bySeconds(duration, elapsed)}`}
                 ></span>`,
             )}${after}</span
         >`;
+    }
+
+    /** What a screen reader calls the card at a place among those shown. */
+    private _cardOf(position: number, count: number): string {
+        return this._text("common.card_of")
+            .replace("{n}", String(position + 1))
+            .replace("{count}", String(count));
     }
 
     private _indicator(visible: boolean[]): TemplateResult {
@@ -368,23 +388,18 @@ export class RotatingCard extends LitElement {
                     `${this._cycle}-${this._runs}`,
                     html`<div
                         class=${classMap({ fill: true, paused: this._paused })}
-                        style=${`animation-duration:${duration}ms;animation-delay:${-elapsed}ms`}
+                        style=${reducedMotion() ? bySeconds(duration, elapsed) : `animation-duration:${duration}ms;animation-delay:${-elapsed}ms`}
                     ></div>`,
                 )}
             </div>`;
         }
         const indexes = visible.flatMap((shown, index) => (shown ? [index] : []));
-        const count = indexes.length;
-        const label = (position: number): string =>
-            this._text("common.card_of")
-                .replace("{n}", String(position + 1))
-                .replace("{count}", String(count));
         return html`<div class="dots" role="group" @keydown=${this._onDotKey}>
             ${indexes.map((index, position) =>
                 s.swipe
                     ? html`<button
                           class=${classMap({ dot: true, on: index === this._active })}
-                          aria-label=${label(position)}
+                          aria-label=${this._cardOf(position, indexes.length)}
                           aria-current=${index === this._active ? "true" : "false"}
                           @click=${() => this._jump(index)}
                       ></button>`
@@ -642,6 +657,13 @@ export class RotatingCard extends LitElement {
         this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>(".dot.on")?.focus());
     };
 
+    /** A key pressed in a card inside is that card's own. */
+    private _onFrameKey = (event: KeyboardEvent): void => {
+        if (event.target === event.currentTarget) {
+            this._onDotKey(event);
+        }
+    };
+
     private _onPageVisibility = (): void => this._schedule();
 
     private _onCardVisibility = (event: Event): void => {
@@ -650,6 +672,8 @@ export class RotatingCard extends LitElement {
         if (!visible[this._active]) {
             const target = nextIndex(visible, this._active, 1);
             this._finishSlide();
+            // A frozen card has not had the current state yet, or any state if it was never shown.
+            this._cards[target].hass = this.hass;
             this._active = target;
             this._holdMs = 0;
             this._cycle++;
@@ -766,6 +790,15 @@ export class RotatingCard extends LitElement {
         const width = this._stage()?.clientWidth ?? 0;
         const step = drag.dx < 0 ? 1 : -1;
         const commit = Math.abs(drag.dx) > width * COMMIT_SHARE && drag.neighbour !== this._active;
+        if (reducedMotion()) {
+            this._finishSlide();
+            if (commit) {
+                this._active = drag.neighbour;
+                this._cycle++;
+            }
+            this._holdAfterTouch();
+            return;
+        }
         const slides = this.renderRoot.querySelectorAll<HTMLElement>(".slide");
         const current = slides[this._active];
         const next = slides[drag.neighbour];
@@ -810,6 +843,7 @@ export class RotatingCard extends LitElement {
             height: 100%;
         }
         .frame {
+            position: relative;
             display: flex;
             flex-direction: column;
             height: 100%;
@@ -823,6 +857,19 @@ export class RotatingCard extends LitElement {
         }
         .frame.swipe {
             touch-action: pan-y;
+        }
+        .frame:focus {
+            outline: none;
+        }
+        /* Drawn over the cards, which would cover the frame's own outline. */
+        .frame:focus-visible::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: var(--ha-card-border-radius, 12px);
+            outline: 2px solid var(--primary-color);
+            outline-offset: -2px;
+            pointer-events: none;
         }
         .stage.moving {
             overflow: clip;
@@ -915,9 +962,6 @@ export class RotatingCard extends LitElement {
             flex-direction: column;
             gap: 4px;
         }
-        .strip .group.with-timeline {
-            gap: 5px;
-        }
         .group.with-timeline.at-bottom {
             flex-direction: column-reverse;
         }
@@ -994,14 +1038,14 @@ export class RotatingCard extends LitElement {
         }
         button.dot:focus-visible {
             outline: 2px solid var(--primary-color);
-            outline-offset: 2px;
+            outline-offset: 1px;
         }
 
         .timeline {
             position: relative;
             width: 100%;
-            height: 3px;
-            background: color-mix(in srgb, var(--secondary-text-color) 15%, transparent);
+            height: 4px;
+            background: color-mix(in srgb, var(--secondary-text-color) 14%, transparent);
         }
         .timeline.hidden {
             visibility: hidden;
@@ -1045,6 +1089,16 @@ export class RotatingCard extends LitElement {
             }
         }
     `;
+}
+
+/**
+ * An animation that moves once a second, already `elapsed` along. It lasts whole seconds, so a run that doesn't has a
+ * short first second and still ends with the card.
+ */
+function bySeconds(duration: number, elapsed: number): string {
+    const seconds = Math.ceil(duration / 1000);
+    const delay = duration - seconds * 1000 - elapsed;
+    return `animation-duration:${seconds * 1000}ms;animation-delay:${delay}ms;animation-timing-function:steps(${seconds})`;
 }
 
 function reducedMotion(): boolean {
