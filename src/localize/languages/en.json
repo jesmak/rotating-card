@@ -2,7 +2,7 @@
     "common": {
         "name": "Rotating card",
         "description": "Shows its cards one at a time in the same space, changing them on a timer or by swiping",
-        "empty": "Add the cards to rotate",
+        "empty": "Add the cards to rotate in the card's settings",
         "card_of": "Card {n} of {count}",
         "seconds_left": "{n} s",
         "invalid_cards": "cards must be a list of cards",

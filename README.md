@@ -80,7 +80,8 @@ cards:
 
 One of its cards at a time, in the order they are listed, starting again from the first after the last. A card whose
 visibility conditions hide it is passed over, and a card that hides while it is showing gives way to the next one at
-once. With only one card left to show, the card stands still and draws no indicator.
+once. With only one card left to show, the card stands still and draws no indicator. Without any cards, it asks for them
+to be added.
 
 A card's interval starts once it has come in, so a long transition doesn't eat into the time it is shown. Sliding cards
 keep a stack's gap between them, the theme's `--stack-card-gap` or 8 px.

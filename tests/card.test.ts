@@ -692,6 +692,18 @@ describe("swiping", () => {
     });
 });
 
+describe("without cards", () => {
+    afterEach(() => document.body.replaceChildren());
+
+    it("asks for them on a dashboard too, in two rows of a sections view", async () => {
+        const element = await mount({ cards: [] });
+        expect(element.shadowRoot!.querySelector(".look-message-words")!.textContent).toBe(
+            "Add the cards to rotate in the card's settings",
+        );
+        expect(element.getGridOptions()).toEqual({ rows: 2, min_rows: 2 });
+    });
+});
+
 describe("the editor's preview", () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => {

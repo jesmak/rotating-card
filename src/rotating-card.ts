@@ -6,6 +6,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { cardInterval, settings, type ChildConfig, type RotatingCardConfig, type Settings } from "./config";
 import { EDITOR_SELECT_EVENT } from "./editor";
 import { browserLanguage, translate } from "./localize/localize";
+import { lookMessage, problem } from "./look";
 import { COMMIT_SHARE, DRAG_SLOP, claimsSideways, inSwipeArea, nextIndex } from "./navigation";
 
 declare const __CARD_VERSION__: string;
@@ -145,9 +146,12 @@ export class RotatingCard extends LitElement {
     /**
      * The largest of the children's own rows and columns, so a sections view gives the card the room its biggest card
      * asks for. The layout tab sets the card's own size over it, though never under the rows one of them needs. With a card
-     * that asks for no number of rows, the rows are automatic.
+     * that asks for no number of rows, the rows are automatic. With no cards at all, it has room for saying so.
      */
     public getGridOptions(): GridOptions {
+        if (this._settings && !this._settings.cards.length) {
+            return { rows: 2, min_rows: 2 };
+        }
         const options = this._cards.map((card) => card.getGridOptions?.() ?? {});
         const most = (key: "rows" | "min_rows" | "columns" | "min_columns"): number | undefined => {
             const numbers = options.map((option) => option[key]).filter((value): value is number => typeof value === "number");
@@ -263,8 +267,12 @@ export class RotatingCard extends LitElement {
         if (!s) {
             return nothing;
         }
+        if (!s.cards.length) {
+            return html`<ha-card class="empty">${problem("setup", this._text("common.empty"))}</ha-card>`;
+        }
+        // The cards are made once Home Assistant's wrapper for them is there.
         if (!this._cards.length) {
-            return this.preview ? html`<ha-card class="empty">${this._text("common.empty")}</ha-card>` : nothing;
+            return nothing;
         }
         const visible = this._visible();
         const shown = visible.filter(Boolean).length;
@@ -851,258 +859,262 @@ export class RotatingCard extends LitElement {
         }
     };
 
-    static styles = css`
-        :host {
-            display: block;
-            height: 100%;
-        }
-        .frame {
-            position: relative;
-            display: flex;
-            flex-direction: column;
-            height: 100%;
-        }
-        .stage {
-            position: relative;
-            flex: 1 1 auto;
-            min-height: 0;
-            display: grid;
-            grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-        }
-        .frame.swipe {
-            touch-action: pan-y;
-        }
-        .frame:focus {
-            outline: none;
-        }
-        /* Drawn over the cards, which would cover the frame's own outline. */
-        .frame:focus-visible::after {
-            content: "";
-            position: absolute;
-            inset: 0;
-            border-radius: var(--ha-card-border-radius, 12px);
-            outline: 2px solid var(--primary-color);
-            outline-offset: -2px;
-            pointer-events: none;
-        }
-        .stage.moving {
-            overflow: clip;
-        }
-        .stage.dragging {
-            user-select: none;
-            cursor: grabbing;
-        }
-        .slide {
-            grid-area: 1 / 1;
-            min-width: 0;
-            min-height: 0;
-            visibility: hidden;
-            opacity: 0;
-        }
-        .slide.active {
-            visibility: visible;
-            opacity: 1;
-        }
-        .slide.clipped {
-            overflow: clip;
-        }
-        .slide > hui-card {
-            display: block;
-            height: 100%;
-        }
-        .effect-fade .slide {
-            transition:
-                opacity var(--rotating-card-transition) ease,
-                visibility 0s linear var(--rotating-card-transition);
-        }
-        .effect-fade .slide.active {
-            transition:
-                opacity var(--rotating-card-transition) ease,
-                visibility 0s;
-        }
+    static styles = [
+        lookMessage,
+        css`
+            :host {
+                display: block;
+                height: 100%;
+            }
+            .frame {
+                position: relative;
+                display: flex;
+                flex-direction: column;
+                height: 100%;
+            }
+            .stage {
+                position: relative;
+                flex: 1 1 auto;
+                min-height: 0;
+                display: grid;
+                grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+            }
+            .frame.swipe {
+                touch-action: pan-y;
+            }
+            .frame:focus {
+                outline: none;
+            }
+            /* Drawn over the cards, which would cover the frame's own outline. */
+            .frame:focus-visible::after {
+                content: "";
+                position: absolute;
+                inset: 0;
+                border-radius: var(--ha-card-border-radius, 12px);
+                outline: 2px solid var(--primary-color);
+                outline-offset: -2px;
+                pointer-events: none;
+            }
+            .stage.moving {
+                overflow: clip;
+            }
+            .stage.dragging {
+                user-select: none;
+                cursor: grabbing;
+            }
+            .slide {
+                grid-area: 1 / 1;
+                min-width: 0;
+                min-height: 0;
+                visibility: hidden;
+                opacity: 0;
+            }
+            .slide.active {
+                visibility: visible;
+                opacity: 1;
+            }
+            .slide.clipped {
+                overflow: clip;
+            }
+            .slide > hui-card {
+                display: block;
+                height: 100%;
+            }
+            .effect-fade .slide {
+                transition:
+                    opacity var(--rotating-card-transition) ease,
+                    visibility 0s linear var(--rotating-card-transition);
+            }
+            .effect-fade .slide.active {
+                transition:
+                    opacity var(--rotating-card-transition) ease,
+                    visibility 0s;
+            }
 
-        .overlay {
-            position: absolute;
-            inset: 0;
-            pointer-events: none;
-            display: flex;
-            justify-content: center;
-        }
-        .overlay.at-bottom {
-            align-items: flex-end;
-        }
-        .overlay.at-top {
-            align-items: flex-start;
-        }
-        .overlay.with-marks.at-bottom {
-            padding-bottom: 4px;
-        }
-        .overlay.with-marks.at-top {
-            padding-top: 4px;
-        }
-        /* Over the card, the dots and the countdown sit on its own background, so they read over whatever is there. */
-        .overlay .group:not(.with-timeline),
-        .overlay .group.with-timeline .countdown {
-            padding: 4px 8px;
-            border-radius: 11px;
-            background: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #fff)) 85%, transparent);
-        }
-        /* The timeline runs along the card's own edge, inside its corners. */
-        .overlay.with-timeline {
-            border-radius: var(--ha-card-border-radius, 12px);
-            overflow: hidden;
-        }
-        .strip {
-            display: flex;
-            justify-content: center;
-            flex: none;
-        }
-        .strip.bottom {
-            padding-top: 8px;
-        }
-        .strip.top {
-            padding-bottom: 8px;
-        }
+            .overlay {
+                position: absolute;
+                inset: 0;
+                pointer-events: none;
+                display: flex;
+                justify-content: center;
+            }
+            .overlay.at-bottom {
+                align-items: flex-end;
+            }
+            .overlay.at-top {
+                align-items: flex-start;
+            }
+            .overlay.with-marks.at-bottom {
+                padding-bottom: 4px;
+            }
+            .overlay.with-marks.at-top {
+                padding-top: 4px;
+            }
+            /* Over the card, the dots and the countdown sit on its own background, so they read over whatever is there. */
+            .overlay .group:not(.with-timeline),
+            .overlay .group.with-timeline .countdown {
+                padding: 4px 8px;
+                border-radius: 11px;
+                background: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #fff)) 85%, transparent);
+            }
+            /* The timeline runs along the card's own edge, inside its corners. */
+            .overlay.with-timeline {
+                border-radius: var(--ha-card-border-radius, 12px);
+                overflow: hidden;
+            }
+            .strip {
+                display: flex;
+                justify-content: center;
+                flex: none;
+            }
+            .strip.bottom {
+                padding-top: 8px;
+            }
+            .strip.top {
+                padding-bottom: 8px;
+            }
 
-        /* The indicator and the countdown in one spot. The timeline keeps to the edge, and the seconds keep off it. */
-        .group {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-        }
-        .group.with-timeline {
-            width: 100%;
-            flex-direction: column;
-            gap: 4px;
-        }
-        .group.with-timeline.at-bottom {
-            flex-direction: column-reverse;
-        }
-        .countdown {
-            font-size: 12px;
-            line-height: 14px;
-            color: var(--secondary-text-color);
-            font-variant-numeric: tabular-nums;
-            white-space: nowrap;
-            pointer-events: none;
-        }
-        /* The animation runs a progress from 0 to 1 in whole-second steps, and the seconds are worked out from it. Firefox
+            /* The indicator and the countdown in one spot. The timeline keeps to the edge, and the seconds keep off it. */
+            .group {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 10px;
+            }
+            .group.with-timeline {
+                width: 100%;
+                flex-direction: column;
+                gap: 4px;
+            }
+            .group.with-timeline.at-bottom {
+                flex-direction: column-reverse;
+            }
+            .countdown {
+                font-size: 12px;
+                line-height: 14px;
+                color: var(--secondary-text-color);
+                font-variant-numeric: tabular-nums;
+                white-space: nowrap;
+                pointer-events: none;
+            }
+            /* The animation runs a progress from 0 to 1 in whole-second steps, and the seconds are worked out from it. Firefox
            doesn't animate a value given in keyframes with var(), so the keyframes hold only plain numbers. */
-        .countdown-value {
-            animation-name: rotating-card-count;
-            animation-fill-mode: both;
-            --rotating-card-seconds: calc(var(--rotating-card-from) * (1 - var(--rotating-card-progress)));
-            counter-reset: rotating-card-seconds var(--rotating-card-seconds);
-        }
-        .countdown-value::after {
-            content: counter(rotating-card-seconds);
-        }
-        .countdown-value.paused {
-            animation-play-state: paused;
-        }
-        @keyframes rotating-card-count {
-            from {
-                --rotating-card-progress: 0;
+            .countdown-value {
+                animation-name: rotating-card-count;
+                animation-fill-mode: both;
+                --rotating-card-seconds: calc(var(--rotating-card-from) * (1 - var(--rotating-card-progress)));
+                counter-reset: rotating-card-seconds var(--rotating-card-seconds);
             }
-            to {
-                --rotating-card-progress: 1;
+            .countdown-value::after {
+                content: counter(rotating-card-seconds);
             }
-        }
+            .countdown-value.paused {
+                animation-play-state: paused;
+            }
+            @keyframes rotating-card-count {
+                from {
+                    --rotating-card-progress: 0;
+                }
+                to {
+                    --rotating-card-progress: 1;
+                }
+            }
 
-        .dots {
-            display: flex;
-            gap: 6px;
-            pointer-events: auto;
-        }
-        .dot {
-            display: block;
-            box-sizing: border-box;
-            width: 6px;
-            height: 6px;
-            padding: 0;
-            border: 0;
-            border-radius: 3px;
-            background: color-mix(in srgb, var(--secondary-text-color) 45%, transparent);
-            transition:
-                width ${SETTLE_MS}ms ease,
-                background-color ${SETTLE_MS}ms ease;
-        }
-        span.dot {
-            pointer-events: none;
-        }
-        button.dot {
-            cursor: pointer;
-            position: relative;
-        }
-        /* A larger target for a finger than the dot it draws. */
-        button.dot::after {
-            content: "";
-            position: absolute;
-            inset: -8px -3px;
-        }
-        .dot.on {
-            width: 16px;
-            background: var(--primary-color);
-        }
-        @media (hover: hover) {
-            button.dot:not(.on):hover {
-                background: var(--primary-text-color);
+            .dots {
+                display: flex;
+                gap: 6px;
+                pointer-events: auto;
             }
-        }
-        button.dot:focus-visible {
-            outline: 2px solid var(--primary-color);
-            outline-offset: 1px;
-        }
-
-        .timeline {
-            position: relative;
-            width: 100%;
-            height: 4px;
-            background: color-mix(in srgb, var(--secondary-text-color) 14%, transparent);
-        }
-        .timeline.hidden {
-            visibility: hidden;
-        }
-        .strip .timeline {
-            border-radius: 2px;
-            overflow: hidden;
-        }
-        .fill {
-            height: 100%;
-            background: var(--primary-color);
-            transform-origin: left;
-            animation-name: fill;
-            animation-timing-function: linear;
-            animation-fill-mode: both;
-        }
-        .fill.paused {
-            animation-play-state: paused;
-        }
-        @keyframes fill {
-            from {
-                transform: scaleX(0);
-            }
-            to {
-                transform: scaleX(1);
-            }
-        }
-
-        .empty {
-            display: block;
-            padding: 16px;
-            font-size: 13px;
-            color: var(--secondary-text-color);
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            .effect-fade .slide,
-            .effect-fade .slide.active,
             .dot {
-                transition: none;
+                display: block;
+                box-sizing: border-box;
+                width: 6px;
+                height: 6px;
+                padding: 0;
+                border: 0;
+                border-radius: 3px;
+                background: color-mix(in srgb, var(--secondary-text-color) 45%, transparent);
+                transition:
+                    width ${SETTLE_MS}ms ease,
+                    background-color ${SETTLE_MS}ms ease;
             }
-        }
-    `;
+            span.dot {
+                pointer-events: none;
+            }
+            button.dot {
+                cursor: pointer;
+                position: relative;
+            }
+            /* A larger target for a finger than the dot it draws. */
+            button.dot::after {
+                content: "";
+                position: absolute;
+                inset: -8px -3px;
+            }
+            .dot.on {
+                width: 16px;
+                background: var(--primary-color);
+            }
+            @media (hover: hover) {
+                button.dot:not(.on):hover {
+                    background: var(--primary-text-color);
+                }
+            }
+            button.dot:focus-visible {
+                outline: 2px solid var(--primary-color);
+                outline-offset: 1px;
+            }
+
+            .timeline {
+                position: relative;
+                width: 100%;
+                height: 4px;
+                background: color-mix(in srgb, var(--secondary-text-color) 14%, transparent);
+            }
+            .timeline.hidden {
+                visibility: hidden;
+            }
+            .strip .timeline {
+                border-radius: 2px;
+                overflow: hidden;
+            }
+            .fill {
+                height: 100%;
+                background: var(--primary-color);
+                transform-origin: left;
+                animation-name: fill;
+                animation-timing-function: linear;
+                animation-fill-mode: both;
+            }
+            .fill.paused {
+                animation-play-state: paused;
+            }
+            @keyframes fill {
+                from {
+                    transform: scaleX(0);
+                }
+                to {
+                    transform: scaleX(1);
+                }
+            }
+
+            .empty {
+                box-sizing: border-box;
+                display: flex;
+                height: 100%;
+                min-height: 120px;
+                padding: 16px;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .effect-fade .slide,
+                .effect-fade .slide.active,
+                .dot {
+                    transition: none;
+                }
+            }
+        `,
+    ];
 }
 
 /**

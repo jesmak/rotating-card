@@ -2,7 +2,7 @@
     "common": {
         "name": "Vuorotteleva kortti",
         "description": "Näyttää korttinsa yksi kerrallaan samassa tilassa ja vaihtaa niitä ajastetusti tai käsin pyyhkäisemällä",
-        "empty": "Lisää vuoroteltavat kortit",
+        "empty": "Lisää vuoroteltavat kortit kortin asetuksista",
         "card_of": "Kortti {n}/{count}",
         "seconds_left": "{n} s",
         "invalid_cards": "Asetuksen cards on oltava luettelo kortteja",
