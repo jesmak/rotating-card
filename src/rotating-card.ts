@@ -227,21 +227,36 @@ export class RotatingCard extends LitElement {
         }
     }
 
+    /**
+     * Home Assistant hands the card every state change in the house. It goes on to the cards, and the card itself, which
+     * reads only the language, is drawn again only for another one.
+     */
+    protected shouldUpdate(changed: PropertyValues<this>): boolean {
+        const previous = changed.get("hass") as Hass | undefined;
+        if (changed.size !== 1 || !previous || this._language(previous) !== this._language(this.hass)) {
+            return true;
+        }
+        this._giveHass();
+        return false;
+    }
+
     protected willUpdate(changed: PropertyValues<this>): void {
         // Home Assistant creates a preview's card anew on every change, and sets preview only after the config.
         if (changed.has("preview")) {
             this._followEditor();
+            this._cards.forEach((card) => (card.preview = this.preview));
         }
-        if (changed.has("hass") || changed.has("preview")) {
-            this._cards.forEach((card, index) => {
-                if (changed.has("preview")) {
-                    card.preview = this.preview;
-                }
-                if (changed.has("hass") && this._receives(index)) {
-                    card.hass = this.hass;
-                }
-            });
+        if (changed.has("hass")) {
+            this._giveHass();
         }
+    }
+
+    private _giveHass(): void {
+        this._cards.forEach((card, index) => {
+            if (this._receives(index)) {
+                card.hass = this.hass;
+            }
+        });
     }
 
     /** Whether a card gets every update of Home Assistant's state, or only when it is shown. */
@@ -450,8 +465,12 @@ export class RotatingCard extends LitElement {
         });
     }
 
+    private _language(hass: Hass | undefined): string {
+        return hass?.locale?.language ?? hass?.language ?? browserLanguage();
+    }
+
     private _text(key: string): string {
-        return translate(this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage(), key);
+        return translate(this._language(this.hass), key);
     }
 
     // The rotation. One timer runs while the card is on screen and nothing holds it, and a pause keeps what was left.

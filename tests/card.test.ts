@@ -170,6 +170,21 @@ describe("the rotation", () => {
         expect(huiCards(frozen).map((card, index) => card.received - before[index])).toEqual([1, 0, 0]);
     });
 
+    it("hands a new state on to its cards without drawing itself again, unless the language changed", async () => {
+        const element = await mount({});
+        let renders = 0;
+        const render = (element as unknown as { render: () => unknown }).render.bind(element);
+        (element as unknown as { render: () => unknown }).render = () => (renders++, render());
+        const current = { language: "en" };
+        element.hass = current;
+        await element.updateComplete;
+        expect(renders).toBe(0);
+        expect(huiCards(element).map((card) => card.hass)).toEqual([current, current, current]);
+        element.hass = { language: "fi" };
+        await element.updateComplete;
+        expect(renders).toBe(1);
+    });
+
     it("gives a frozen card the current state when it takes the place of one that hides", async () => {
         const element = await mount({ hidden_cards: "frozen" });
         const current = { language: "en" };

@@ -1818,20 +1818,33 @@ var RotatingCard = class extends i4 {
       customElements.whenDefined("hui-card").then(create);
     }
   }
+  /**
+   * Home Assistant hands the card every state change in the house. It goes on to the cards, and the card itself, which
+   * reads only the language, is drawn again only for another one.
+   */
+  shouldUpdate(changed) {
+    const previous = changed.get("hass");
+    if (changed.size !== 1 || !previous || this._language(previous) !== this._language(this.hass)) {
+      return true;
+    }
+    this._giveHass();
+    return false;
+  }
   willUpdate(changed) {
     if (changed.has("preview")) {
       this._followEditor();
+      this._cards.forEach((card) => card.preview = this.preview);
     }
-    if (changed.has("hass") || changed.has("preview")) {
-      this._cards.forEach((card, index) => {
-        if (changed.has("preview")) {
-          card.preview = this.preview;
-        }
-        if (changed.has("hass") && this._receives(index)) {
-          card.hass = this.hass;
-        }
-      });
+    if (changed.has("hass")) {
+      this._giveHass();
     }
+  }
+  _giveHass() {
+    this._cards.forEach((card, index) => {
+      if (this._receives(index)) {
+        card.hass = this.hass;
+      }
+    });
   }
   /** Whether a card gets every update of Home Assistant's state, or only when it is shown. */
   _receives(index) {
@@ -2011,8 +2024,11 @@ var RotatingCard = class extends i4 {
       slide.classList.toggle("clipped", over);
     });
   }
+  _language(hass) {
+    return hass?.locale?.language ?? hass?.language ?? browserLanguage();
+  }
   _text(key) {
-    return translate(this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage(), key);
+    return translate(this._language(this.hass), key);
   }
   // The rotation. One timer runs while the card is on screen and nothing holds it, and a pause keeps what was left.
   /** Starts or stops the timer for what holds the rotation now. `restart` gives the current card its full interval. */
