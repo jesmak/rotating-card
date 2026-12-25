@@ -36,19 +36,6 @@ export interface GridOptions {
     max_rows?: number;
 }
 
-// The countdown animates a number and shows a whole number worked out from it, which needs both properties registered.
-// An @property rule in a shadow root does nothing, so they are registered for the page, once.
-for (const [name, syntax] of [
-    ["--rotating-card-progress", "<number>"],
-    ["--rotating-card-seconds", "<integer>"],
-]) {
-    try {
-        window.CSS?.registerProperty?.({ name, syntax, inherits: false, initialValue: "0" });
-    } catch {
-        // Already registered by another copy of the card.
-    }
-}
-
 /**
  * The card the editor's chosen tab shows, kept here as well as sent, since the dialog may hand the preview its new
  * config before or after the editor tells which card is chosen. The cards are compared as JSON, so only the preview of
@@ -100,6 +87,7 @@ export class RotatingCard extends LitElement {
     private _timer?: number;
     private _dueAt = 0;
     private _remaining?: number;
+    private _tick?: number;
     /** The wait after a swipe or a tap, added to the shown card's run, so the countdown and the timeline count it too. */
     private _holdMs = 0;
     private _editorChoice?: number;
@@ -372,27 +360,10 @@ export class RotatingCard extends LitElement {
         };
     }
 
-    /**
-     * The seconds left, counted by a stepped animation on the browser's own clock, the timeline's, as a timer of the
-     * card's own drifts on a busy page. It ends on 0, which shows until the next card has come in.
-     */
+    /** The seconds left, which reach 0 as the run ends and stay there until the next card has come in. */
     private _countdown(): TemplateResult {
-        const [before, after] = this._text("common.seconds_left").split("{n}");
-        if (this._transitioning) {
-            return html`<span class="countdown" aria-hidden="true">${before}0${after}</span>`;
-        }
-        const duration = this._runLength();
-        const elapsed = duration - (this._remaining ?? duration);
-        const from = Math.ceil(duration / 1000);
-        return html`<span class="countdown" aria-hidden="true"
-            >${before}${keyed(
-                `${this._cycle}-${this._runs}`,
-                html`<span
-                    class=${classMap({ "countdown-value": true, paused: this._paused })}
-                    style=${`--rotating-card-from:${from};${bySeconds(duration, elapsed)}`}
-                ></span>`,
-            )}${after}</span
-        >`;
+        const seconds = this._transitioning ? 0 : Math.ceil(this._left() / 1000);
+        return html`<span class="countdown" aria-hidden="true">${this._text("common.seconds_left").replace("{n}", String(seconds))}</span>`;
     }
 
     /** What a screen reader calls the card at a place among those shown. */
@@ -503,6 +474,32 @@ export class RotatingCard extends LitElement {
         this._timer = window.setTimeout(() => this._advance(), delay);
         this._paused = false;
         this._runs++;
+        this._countSeconds();
+    }
+
+    /** What is left of the shown card's run, in milliseconds, whether it is running or paused. */
+    private _left(): number {
+        return this._timer === undefined ? (this._remaining ?? this._runLength()) : Math.max(0, this._dueAt - Date.now());
+    }
+
+    /**
+     * Draws the countdown again at each whole second left, one timer at a time. An animation would do it without a timer,
+     * but the browser then works the number out again on every frame. Each wait is counted from the run's end, so a late
+     * one doesn't make the next ones late.
+     */
+    private _countSeconds(): void {
+        window.clearTimeout(this._tick);
+        const left = this._left();
+        if (this._timer === undefined || !this._settings?.countdown || !left) {
+            return;
+        }
+        this._tick = window.setTimeout(
+            () => {
+                this.requestUpdate();
+                this._countSeconds();
+            },
+            left % 1000 || 1000,
+        );
     }
 
     /** How long the shown card stays, in milliseconds: its interval, and the wait after a swipe or a tap. */
@@ -512,6 +509,7 @@ export class RotatingCard extends LitElement {
     }
 
     private _pause(): void {
+        window.clearTimeout(this._tick);
         if (this._timer !== undefined) {
             window.clearTimeout(this._timer);
             this._timer = undefined;
@@ -532,6 +530,7 @@ export class RotatingCard extends LitElement {
         if (left > 0) {
             this._dueAt = Date.now() + left;
             this._timer = window.setTimeout(() => this._advance(), left);
+            this._countSeconds();
             return;
         }
         // A frozen card's visibility conditions are checked with the current state before it is passed over.
@@ -615,17 +614,14 @@ export class RotatingCard extends LitElement {
         this._settle = window.setTimeout(done, ms + TRANSITION_GRACE_MS);
     }
 
-    /** What is left of the timeline's or the countdown's run, in milliseconds, or 0 when neither is running. */
+    /** What is left of the timeline's run, in milliseconds, or 0 when it isn't running. */
     private _timelineLeft(): number {
-        const runs = [...this.renderRoot.querySelectorAll<HTMLElement>(".fill, .countdown-value")].map((element) => {
-            const animation = element.getAnimations?.()[0];
-            if (!animation || animation.playState !== "running") {
-                return 0;
-            }
-            const timing = animation.effect?.getComputedTiming();
-            return Number(timing?.endTime ?? 0) - Number(timing?.localTime ?? 0);
-        });
-        const left = Math.max(0, ...runs);
+        const animation = this.renderRoot.querySelector<HTMLElement>(".fill")?.getAnimations?.()[0];
+        if (animation?.playState !== "running") {
+            return 0;
+        }
+        const timing = animation.effect?.getComputedTiming();
+        const left = Number(timing?.endTime ?? 0) - Number(timing?.localTime ?? 0);
         return left > 16 ? left : 0;
     }
 
@@ -1015,28 +1011,6 @@ export class RotatingCard extends LitElement {
                 font-variant-numeric: tabular-nums;
                 white-space: nowrap;
                 pointer-events: none;
-            }
-            /* The animation runs a progress from 0 to 1 in whole-second steps, and the seconds are worked out from it. Firefox
-           doesn't animate a value given in keyframes with var(), so the keyframes hold only plain numbers. */
-            .countdown-value {
-                animation-name: rotating-card-count;
-                animation-fill-mode: both;
-                --rotating-card-seconds: calc(var(--rotating-card-from) * (1 - var(--rotating-card-progress)));
-                counter-reset: rotating-card-seconds var(--rotating-card-seconds);
-            }
-            .countdown-value::after {
-                content: counter(rotating-card-seconds);
-            }
-            .countdown-value.paused {
-                animation-play-state: paused;
-            }
-            @keyframes rotating-card-count {
-                from {
-                    --rotating-card-progress: 0;
-                }
-                to {
-                    --rotating-card-progress: 1;
-                }
             }
 
             .dots {

@@ -422,42 +422,88 @@ describe("the countdown", () => {
 
     const countdown = (element: RotatingCard) => element.shadowRoot!.querySelector(".countdown");
 
-    const value = (element: RotatingCard) => element.shadowRoot!.querySelector<HTMLElement>(".countdown-value");
+    const text = (element: RotatingCard) => countdown(element)!.textContent!.trim();
 
-    it("counts the whole seconds down to 0 on the browser's clock, and shows 0 while the cards change", async () => {
+    const hidePage = async (element: RotatingCard) => {
+        const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        document.dispatchEvent(new Event("visibilitychange"));
+        await element.updateComplete;
+        return async () => {
+            visibility.mockRestore();
+            document.dispatchEvent(new Event("visibilitychange"));
+            await element.updateComplete;
+        };
+    };
+
+    it("counts the whole seconds down to 0, and shows 0 while the cards change", async () => {
         const element = await mount({ interval: 5, countdown: true });
-        const first = value(element)!;
-        expect(first.style.getPropertyValue("--rotating-card-from")).toBe("5");
-        expect(first.style.animationDuration).toBe("5000ms");
-        expect(first.style.animationDelay).toBe("0ms");
-        expect(first.style.animationTimingFunction).toBe("steps(5)");
-        await tick(element, 5000);
-        expect(value(element)).toBeNull();
-        expect(countdown(element)!.textContent!.trim()).toBe("0 s");
+        expect(text(element)).toBe("5 s");
+        await tick(element, 999);
+        expect(text(element)).toBe("5 s");
+        await tick(element, 1);
+        expect(text(element)).toBe("4 s");
+        await tick(element, 3000);
+        expect(text(element)).toBe("1 s");
+        await tick(element, 1000);
+        expect(text(element)).toBe("0 s");
+        await tick(element, 500);
+        expect(text(element)).toBe("0 s");
         await endTransition(element, 1, "opacity");
-        expect(value(element)).not.toBe(first);
-        expect(value(element)!.style.animationDelay).toBe("0ms");
+        expect(text(element)).toBe("5 s");
+    });
+
+    it("is drawn once a second, and not at all while the rotation is held", async () => {
+        const element = await mount({ interval: 60, countdown: true });
+        const drawn = vi.spyOn(element as unknown as { render(): unknown }, "render");
+        for (let i = 0; i < 100; i++) await tick(element, 100);
+        expect(drawn).toHaveBeenCalledTimes(10);
+        const showPage = await hidePage(element);
+        drawn.mockClear();
+        for (let i = 0; i < 50; i++) await tick(element, 100);
+        expect(drawn).not.toHaveBeenCalled();
+        await showPage();
+        expect(text(element)).toBe("50 s");
+    });
+
+    it("draws nothing by the second without a countdown", async () => {
+        const element = await mount({ interval: 60 });
+        const drawn = vi.spyOn(element as unknown as { render(): unknown }, "render");
+        for (let i = 0; i < 50; i++) await tick(element, 100);
+        expect(drawn).not.toHaveBeenCalled();
+    });
+
+    it("keeps to the run's end when a busy page is late with a second", async () => {
+        const element = await mount({ interval: 5, countdown: true });
+        vi.setSystemTime(Date.now() + 700);
+        await tick(element, 1000);
+        expect(text(element)).toBe("4 s");
+        await tick(element, 299);
+        expect(text(element)).toBe("4 s");
+        await tick(element, 1);
+        expect(text(element)).toBe("3 s");
     });
 
     it("starts an interval of part seconds with a short first second, so it still ends on 0 with the card", async () => {
         const element = await mount({ interval: 2.5, countdown: true });
-        expect(value(element)!.style.getPropertyValue("--rotating-card-from")).toBe("3");
-        expect(value(element)!.style.animationDelay).toBe("-500ms");
+        expect(text(element)).toBe("3 s");
+        await tick(element, 500);
+        expect(text(element)).toBe("2 s");
+        await tick(element, 2000);
+        expect(text(element)).toBe("0 s");
+        expect(active(element)).toBe(1);
     });
 
     it("stops counting while the rotation is held, and goes on from where it was", async () => {
-        const element = await mount({ interval: 5, countdown: true, swipe: true, resume_after: 10 });
-        await tick(element, 2000);
-        const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
-        document.dispatchEvent(new Event("visibilitychange"));
-        await element.updateComplete;
-        expect(value(element)!.classList.contains("paused")).toBe(true);
-        expect(value(element)!.style.animationDelay).toBe("-2000ms");
-        visibility.mockRestore();
-        document.dispatchEvent(new Event("visibilitychange"));
-        await element.updateComplete;
-        expect(value(element)!.classList.contains("paused")).toBe(false);
-        expect(value(element)!.style.animationDelay).toBe("-2000ms");
+        const element = await mount({ interval: 5, countdown: true });
+        await tick(element, 2400);
+        const showPage = await hidePage(element);
+        await tick(element, 60000);
+        expect(text(element)).toBe("3 s");
+        await showPage();
+        await tick(element, 599);
+        expect(text(element)).toBe("3 s");
+        await tick(element, 1);
+        expect(text(element)).toBe("2 s");
     });
 
     it("counts the wait after a tap on a dot with the card's interval, without stopping", async () => {
@@ -467,22 +513,24 @@ describe("the countdown", () => {
         await element.updateComplete;
         endTransition(element, 2, "opacity");
         await element.updateComplete;
-        expect(value(element)!.classList.contains("paused")).toBe(false);
-        expect(value(element)!.style.getPropertyValue("--rotating-card-from")).toBe("15");
+        expect(text(element)).toBe("15 s");
         await tick(element, 14999);
+        expect(text(element)).toBe("1 s");
         expect(active(element)).toBe(2);
         await tick(element, 1);
         expect(active(element)).toBe(0);
     });
 
-    it("changes the card only when the countdown has run out, if a busy page started it late", async () => {
-        const element = await mount({ interval: 5, countdown: true });
+    it("counts on with the timeline, if a busy page started it late", async () => {
+        const element = await mount({ interval: 5, countdown: true, indicator: "timeline" });
         let asked = 0;
-        const late = { playState: "running", effect: { getComputedTiming: () => ({ endTime: 5000, localTime: 4400 }) } };
-        value(element)!.getAnimations = () => (asked++ === 0 ? [late as never] : []);
-        await tick(element, 5599);
+        const late = { playState: "running", effect: { getComputedTiming: () => ({ endTime: 5000, localTime: 3400 }) } };
+        element.shadowRoot!.querySelector<HTMLElement>(".fill")!.getAnimations = () => (asked++ === 0 ? [late as never] : []);
+        await tick(element, 5000);
+        await tick(element, 600);
+        expect(text(element)).toBe("1 s");
         expect(active(element)).toBe(0);
-        await tick(element, 1);
+        await tick(element, 1000);
         expect(active(element)).toBe(1);
     });
 

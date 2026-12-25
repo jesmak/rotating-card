@@ -1516,15 +1516,6 @@ function nextIndex(visible, current, step) {
 var CARD_VERSION = "1.0.0";
 var SETTLE_MS = 250;
 var TRANSITION_GRACE_MS = 2e3;
-for (const [name, syntax] of [
-  ["--rotating-card-progress", "<number>"],
-  ["--rotating-card-seconds", "<integer>"]
-]) {
-  try {
-    window.CSS?.registerProperty?.({ name, syntax, inherits: false, initialValue: "0" });
-  } catch {
-  }
-}
 var editorChoice;
 window.addEventListener(EDITOR_SELECT_EVENT, (event) => {
   const detail = event.detail;
@@ -1942,27 +1933,10 @@ var RotatingCard = class extends i4 {
             </div>`
     };
   }
-  /**
-   * The seconds left, counted by a stepped animation on the browser's own clock, the timeline's, as a timer of the
-   * card's own drifts on a busy page. It ends on 0, which shows until the next card has come in.
-   */
+  /** The seconds left, which reach 0 as the run ends and stay there until the next card has come in. */
   _countdown() {
-    const [before, after] = this._text("common.seconds_left").split("{n}");
-    if (this._transitioning) {
-      return b2`<span class="countdown" aria-hidden="true">${before}0${after}</span>`;
-    }
-    const duration = this._runLength();
-    const elapsed = duration - (this._remaining ?? duration);
-    const from = Math.ceil(duration / 1e3);
-    return b2`<span class="countdown" aria-hidden="true"
-            >${before}${i6(
-      `${this._cycle}-${this._runs}`,
-      b2`<span
-                    class=${e6({ "countdown-value": true, paused: this._paused })}
-                    style=${`--rotating-card-from:${from};${bySeconds(duration, elapsed)}`}
-                ></span>`
-    )}${after}</span
-        >`;
+    const seconds = this._transitioning ? 0 : Math.ceil(this._left() / 1e3);
+    return b2`<span class="countdown" aria-hidden="true">${this._text("common.seconds_left").replace("{n}", String(seconds))}</span>`;
   }
   /** What a screen reader calls the card at a place among those shown. */
   _cardOf(position, count) {
@@ -2051,6 +2025,30 @@ var RotatingCard = class extends i4 {
     this._timer = window.setTimeout(() => this._advance(), delay);
     this._paused = false;
     this._runs++;
+    this._countSeconds();
+  }
+  /** What is left of the shown card's run, in milliseconds, whether it is running or paused. */
+  _left() {
+    return this._timer === void 0 ? this._remaining ?? this._runLength() : Math.max(0, this._dueAt - Date.now());
+  }
+  /**
+   * Draws the countdown again at each whole second left, one timer at a time. An animation would do it without a timer,
+   * but the browser then works the number out again on every frame. Each wait is counted from the run's end, so a late
+   * one doesn't make the next ones late.
+   */
+  _countSeconds() {
+    window.clearTimeout(this._tick);
+    const left = this._left();
+    if (this._timer === void 0 || !this._settings?.countdown || !left) {
+      return;
+    }
+    this._tick = window.setTimeout(
+      () => {
+        this.requestUpdate();
+        this._countSeconds();
+      },
+      left % 1e3 || 1e3
+    );
   }
   /** How long the shown card stays, in milliseconds: its interval, and the wait after a swipe or a tap. */
   _runLength() {
@@ -2058,6 +2056,7 @@ var RotatingCard = class extends i4 {
     return cardInterval(s4.cards[this._active], s4.interval) * 1e3 + this._holdMs;
   }
   _pause() {
+    window.clearTimeout(this._tick);
     if (this._timer !== void 0) {
       window.clearTimeout(this._timer);
       this._timer = void 0;
@@ -2076,6 +2075,7 @@ var RotatingCard = class extends i4 {
     if (left > 0) {
       this._dueAt = Date.now() + left;
       this._timer = window.setTimeout(() => this._advance(), left);
+      this._countSeconds();
       return;
     }
     if (s4.hiddenCards === "frozen") {
@@ -2153,17 +2153,14 @@ var RotatingCard = class extends i4 {
     this._stopListening = () => slide?.removeEventListener("transitionend", listener);
     this._settle = window.setTimeout(done, ms + TRANSITION_GRACE_MS);
   }
-  /** What is left of the timeline's or the countdown's run, in milliseconds, or 0 when neither is running. */
+  /** What is left of the timeline's run, in milliseconds, or 0 when it isn't running. */
   _timelineLeft() {
-    const runs = [...this.renderRoot.querySelectorAll(".fill, .countdown-value")].map((element) => {
-      const animation = element.getAnimations?.()[0];
-      if (!animation || animation.playState !== "running") {
-        return 0;
-      }
-      const timing = animation.effect?.getComputedTiming();
-      return Number(timing?.endTime ?? 0) - Number(timing?.localTime ?? 0);
-    });
-    const left = Math.max(0, ...runs);
+    const animation = this.renderRoot.querySelector(".fill")?.getAnimations?.()[0];
+    if (animation?.playState !== "running") {
+      return 0;
+    }
+    const timing = animation.effect?.getComputedTiming();
+    const left = Number(timing?.endTime ?? 0) - Number(timing?.localTime ?? 0);
     return left > 16 ? left : 0;
   }
   /** The space between sliding cards, the theme's gap between a stack's cards. */
@@ -2359,28 +2356,6 @@ RotatingCard.styles = [
                 font-variant-numeric: tabular-nums;
                 white-space: nowrap;
                 pointer-events: none;
-            }
-            /* The animation runs a progress from 0 to 1 in whole-second steps, and the seconds are worked out from it. Firefox
-           doesn't animate a value given in keyframes with var(), so the keyframes hold only plain numbers. */
-            .countdown-value {
-                animation-name: rotating-card-count;
-                animation-fill-mode: both;
-                --rotating-card-seconds: calc(var(--rotating-card-from) * (1 - var(--rotating-card-progress)));
-                counter-reset: rotating-card-seconds var(--rotating-card-seconds);
-            }
-            .countdown-value::after {
-                content: counter(rotating-card-seconds);
-            }
-            .countdown-value.paused {
-                animation-play-state: paused;
-            }
-            @keyframes rotating-card-count {
-                from {
-                    --rotating-card-progress: 0;
-                }
-                to {
-                    --rotating-card-progress: 1;
-                }
             }
 
             .dots {
