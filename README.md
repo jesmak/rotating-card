@@ -6,10 +6,14 @@ cards of the same size take the room of one.
 [![GitHub Release][releases-shield]][releases] [![GitHub Release Date][release-date-shield]][releases] [![Downloads][downloads-shield]][releases] [![Marketplace][marketplace-shield]][marketplace] [![License][license-shield]](LICENSE)
 
 <p>
-<img src="https://raw.githubusercontent.com/jesmak/rotating-card/main/docs/images/daily-light.png#gh-light-mode-only" width="400" alt="A bar chart of the electricity cost of each of the last 14 days, with two dots at the bottom of the card, the first one long, as the first of two cards is showing">
-<img src="https://raw.githubusercontent.com/jesmak/rotating-card/main/docs/images/daily-dark.png#gh-dark-mode-only" width="400" alt="A bar chart of the electricity cost of each of the last 14 days, with two dots at the bottom of the card, the first one long, as the first of two cards is showing">
-<img src="https://raw.githubusercontent.com/jesmak/rotating-card/main/docs/images/monthly-light.png#gh-light-mode-only" width="400" alt="The same card showing its second card, a bar chart of the electricity cost of each month since July, with the two dots under the card this time">
-<img src="https://raw.githubusercontent.com/jesmak/rotating-card/main/docs/images/monthly-dark.png#gh-dark-mode-only" width="400" alt="The same card showing its second card, a bar chart of the electricity cost of each month since July, with the two dots under the card this time">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/rotating-card/main/docs/images/daily-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/rotating-card/main/docs/images/daily-light.png" width="400" alt="A bar chart of the electricity cost of each of the last 14 days, with two dots at the bottom of the card, the first one long, as the first of two cards is showing">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/rotating-card/main/docs/images/monthly-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/rotating-card/main/docs/images/monthly-light.png" width="400" alt="The same card showing its second card, a bar chart of the electricity cost of each month since July, with the two dots under the card this time">
+</picture>
 </p>
 
 ## What is it?

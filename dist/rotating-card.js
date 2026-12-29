@@ -1,4 +1,4 @@
-/*! rotating-card 1.0.0 | MIT License */
+/*! rotating-card 1.0.1 | MIT License */
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __decorateClass = (decorators, target, key, kind) => {
@@ -1513,9 +1513,10 @@ function nextIndex(visible, current, step) {
 }
 
 // src/rotating-card.ts
-var CARD_VERSION = "1.0.0";
+var CARD_VERSION = "1.0.1";
 var SETTLE_MS = 250;
 var TRANSITION_GRACE_MS = 2e3;
+var MAX_TIMER_MS = 2 ** 31 - 1;
 var editorChoice;
 window.addEventListener(EDITOR_SELECT_EVENT, (event) => {
   const detail = event.detail;
@@ -2008,6 +2009,7 @@ var RotatingCard = class extends i4 {
   /** Starts or stops the timer for what holds the rotation now. `restart` gives the current card its full interval. */
   _schedule(restart = false) {
     if (restart) {
+      this._dropTimer();
       this._remaining = void 0;
     }
     const held = !this.isConnected || document.visibilityState === "hidden" || !!this._drag?.sideways || this._transitioning || !this._settings?.autoRotate || this._editorChoice !== void 0 || this._visible().filter(Boolean).length < 2;
@@ -2015,13 +2017,12 @@ var RotatingCard = class extends i4 {
       this._pause();
       return;
     }
-    if (this._timer !== void 0 && !restart) {
+    if (this._timer !== void 0) {
       return;
     }
-    window.clearTimeout(this._timer);
     const delay = this._remaining ?? this._runLength();
     this._remaining = delay;
-    this._dueAt = Date.now() + delay;
+    this._dueAt = performance.now() + delay;
     this._timer = window.setTimeout(() => this._advance(), delay);
     this._paused = false;
     this._runs++;
@@ -2029,12 +2030,12 @@ var RotatingCard = class extends i4 {
   }
   /** What is left of the shown card's run, in milliseconds, whether it is running or paused. */
   _left() {
-    return this._timer === void 0 ? this._remaining ?? this._runLength() : Math.max(0, this._dueAt - Date.now());
+    return this._timer === void 0 ? this._remaining ?? this._runLength() : Math.max(0, this._dueAt - performance.now());
   }
   /**
    * Draws the countdown again at each whole second left, one timer at a time. An animation would do it without a timer,
    * but the browser then works the number out again on every frame. Each wait is counted from the run's end, so a late
-   * one doesn't make the next ones late.
+   * one doesn't make the next ones late, and rounded up, so it doesn't end a hair before its second does.
    */
   _countSeconds() {
     window.clearTimeout(this._tick);
@@ -2047,23 +2048,28 @@ var RotatingCard = class extends i4 {
         this.requestUpdate();
         this._countSeconds();
       },
-      left % 1e3 || 1e3
+      Math.ceil(left % 1e3 || 1e3)
     );
   }
   /** How long the shown card stays, in milliseconds: its interval, and the wait after a swipe or a tap. */
   _runLength() {
     const s4 = this._settings;
-    return cardInterval(s4.cards[this._active], s4.interval) * 1e3 + this._holdMs;
+    return Math.min(MAX_TIMER_MS, cardInterval(s4.cards[this._active], s4.interval) * 1e3 + this._holdMs);
   }
   _pause() {
     window.clearTimeout(this._tick);
     if (this._timer !== void 0) {
-      window.clearTimeout(this._timer);
-      this._timer = void 0;
-      this._remaining = Math.max(0, this._dueAt - Date.now());
-      this._runs++;
+      this._remaining = this._left();
+      this._dropTimer();
     }
     this._paused = true;
+  }
+  _dropTimer() {
+    if (this._timer !== void 0) {
+      window.clearTimeout(this._timer);
+      this._timer = void 0;
+      this._runs++;
+    }
   }
   _advance() {
     this._timer = void 0;
@@ -2073,9 +2079,10 @@ var RotatingCard = class extends i4 {
     }
     const left = this._timelineLeft();
     if (left > 0) {
-      this._dueAt = Date.now() + left;
+      this._dueAt = performance.now() + left;
       this._timer = window.setTimeout(() => this._advance(), left);
       this._countSeconds();
+      this.requestUpdate();
       return;
     }
     if (s4.hiddenCards === "frozen") {
@@ -2192,8 +2199,6 @@ var RotatingCard = class extends i4 {
   /** A swipe or a tap on a dot gives the shown card a fresh run, longer by the wait the config gives. */
   _holdAfterTouch() {
     this._holdMs = this._settings.resumeAfter * 1e3;
-    window.clearTimeout(this._timer);
-    this._timer = void 0;
     this._schedule(true);
   }
   _jump(index) {

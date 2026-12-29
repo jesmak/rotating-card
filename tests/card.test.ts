@@ -232,6 +232,17 @@ describe("the rotation", () => {
         expect(active(element)).toBe(0);
     });
 
+    it("stays on a card whose wait is longer than a browser's timer can be set for", async () => {
+        const element = await mount({ interval: 5, swipe: true, resume_after: 9_999_999 });
+        element.shadowRoot!.querySelectorAll<HTMLButtonElement>("button.dot")[2].click();
+        await element.updateComplete;
+        await endTransition(element, 2, "opacity");
+        await tick(element, 1000);
+        expect(active(element)).toBe(2);
+        await tick(element, 3600_000);
+        expect(active(element)).toBe(2);
+    });
+
     // "slide", "dots" and "timeline" are classes of parts of their own, so the stage and the overlay take a setting's name
     // only with a prefix. As bare classes they would hide the stage and let the overlay take the taps meant for the card.
     it.each(["fade", "slide", "none"] as const)("keeps the %s effect's class off the slides' and the dots' names", async (effect) => {
@@ -474,13 +485,28 @@ describe("the countdown", () => {
 
     it("keeps to the run's end when a busy page is late with a second", async () => {
         const element = await mount({ interval: 5, countdown: true });
-        vi.setSystemTime(Date.now() + 700);
+        // The timers go off 700 ms late.
+        const now = performance.now.bind(performance);
+        const late = vi.spyOn(performance, "now").mockImplementation(() => now() + 700);
         await tick(element, 1000);
         expect(text(element)).toBe("4 s");
         await tick(element, 299);
         expect(text(element)).toBe("4 s");
         await tick(element, 1);
         expect(text(element)).toBe("3 s");
+        late.mockRestore();
+    });
+
+    it("counts on when the device's clock is set, as the rotation does", async () => {
+        const element = await mount({ interval: 30, countdown: true });
+        await tick(element, 1000);
+        vi.setSystemTime(Date.now() + 3600_000);
+        await tick(element, 1000);
+        expect(text(element)).toBe("28 s");
+        vi.setSystemTime(Date.now() - 7200_000);
+        await tick(element, 1000);
+        expect(text(element)).toBe("27 s");
+        expect(active(element)).toBe(0);
     });
 
     it("starts an interval of part seconds with a short first second, so it still ends on 0 with the card", async () => {
@@ -526,7 +552,8 @@ describe("the countdown", () => {
         let asked = 0;
         const late = { playState: "running", effect: { getComputedTiming: () => ({ endTime: 5000, localTime: 3400 }) } };
         element.shadowRoot!.querySelector<HTMLElement>(".fill")!.getAnimations = () => (asked++ === 0 ? [late as never] : []);
-        await tick(element, 5000);
+        for (let second = 0; second < 5; second++) await tick(element, 1000);
+        expect(text(element)).toBe("2 s");
         await tick(element, 600);
         expect(text(element)).toBe("1 s");
         expect(active(element)).toBe(0);
@@ -791,6 +818,17 @@ describe("the editor's preview", () => {
         select(cards(3), -1);
         await tick(element, 5000);
         expect(active(element)).toBe(0);
+    });
+
+    it("gives the card whose tab is chosen its whole time on the countdown", async () => {
+        const element = await mount({ interval: 10, countdown: true });
+        element.preview = true;
+        await tick(element, 7000);
+        const seconds = () => element.shadowRoot!.querySelector(".countdown")!.textContent!.trim();
+        expect(seconds()).toBe("3 s");
+        select(cards(3), 1);
+        await element.updateComplete;
+        expect(seconds()).toBe("10 s");
     });
 
     // Home Assistant makes a new preview on every change in the editor, and tells it that it is one only after its config.

@@ -16,6 +16,8 @@ const CARD_VERSION = __CARD_VERSION__;
 const SETTLE_MS = 250;
 /** How long past its time a transition may run before the card stops waiting for the browser to end it. */
 const TRANSITION_GRACE_MS = 2000;
+/** The longest a browser's timer can be set for, about 24.8 days. A longer one goes off at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** Home Assistant's own card wrapper, the one its stacks use: it creates the card and handles its visibility. */
 export interface HuiCard extends HTMLElement {
@@ -449,6 +451,8 @@ export class RotatingCard extends LitElement {
     /** Starts or stops the timer for what holds the rotation now. `restart` gives the current card its full interval. */
     private _schedule(restart = false): void {
         if (restart) {
+            // The running timer is dropped first, as a pause would keep what was left of it.
+            this._dropTimer();
             this._remaining = undefined;
         }
         const held =
@@ -464,13 +468,12 @@ export class RotatingCard extends LitElement {
             return;
         }
         // A running timer goes on as it is: starting it again would give the card its whole interval anew.
-        if (this._timer !== undefined && !restart) {
+        if (this._timer !== undefined) {
             return;
         }
-        window.clearTimeout(this._timer);
         const delay = this._remaining ?? this._runLength();
         this._remaining = delay;
-        this._dueAt = Date.now() + delay;
+        this._dueAt = performance.now() + delay;
         this._timer = window.setTimeout(() => this._advance(), delay);
         this._paused = false;
         this._runs++;
@@ -479,13 +482,13 @@ export class RotatingCard extends LitElement {
 
     /** What is left of the shown card's run, in milliseconds, whether it is running or paused. */
     private _left(): number {
-        return this._timer === undefined ? (this._remaining ?? this._runLength()) : Math.max(0, this._dueAt - Date.now());
+        return this._timer === undefined ? (this._remaining ?? this._runLength()) : Math.max(0, this._dueAt - performance.now());
     }
 
     /**
      * Draws the countdown again at each whole second left, one timer at a time. An animation would do it without a timer,
      * but the browser then works the number out again on every frame. Each wait is counted from the run's end, so a late
-     * one doesn't make the next ones late.
+     * one doesn't make the next ones late, and rounded up, so it doesn't end a hair before its second does.
      */
     private _countSeconds(): void {
         window.clearTimeout(this._tick);
@@ -498,25 +501,31 @@ export class RotatingCard extends LitElement {
                 this.requestUpdate();
                 this._countSeconds();
             },
-            left % 1000 || 1000,
+            Math.ceil(left % 1000 || 1000),
         );
     }
 
     /** How long the shown card stays, in milliseconds: its interval, and the wait after a swipe or a tap. */
     private _runLength(): number {
         const s = this._settings!;
-        return cardInterval(s.cards[this._active], s.interval) * 1000 + this._holdMs;
+        return Math.min(MAX_TIMER_MS, cardInterval(s.cards[this._active], s.interval) * 1000 + this._holdMs);
     }
 
     private _pause(): void {
         window.clearTimeout(this._tick);
         if (this._timer !== undefined) {
-            window.clearTimeout(this._timer);
-            this._timer = undefined;
-            this._remaining = Math.max(0, this._dueAt - Date.now());
-            this._runs++;
+            this._remaining = this._left();
+            this._dropTimer();
         }
         this._paused = true;
+    }
+
+    private _dropTimer(): void {
+        if (this._timer !== undefined) {
+            window.clearTimeout(this._timer);
+            this._timer = undefined;
+            this._runs++;
+        }
     }
 
     private _advance(): void {
@@ -528,9 +537,10 @@ export class RotatingCard extends LitElement {
         // The change waits for the timeline to end, which a busy page may have started later than the timer.
         const left = this._timelineLeft();
         if (left > 0) {
-            this._dueAt = Date.now() + left;
+            this._dueAt = performance.now() + left;
             this._timer = window.setTimeout(() => this._advance(), left);
             this._countSeconds();
+            this.requestUpdate();
             return;
         }
         // A frozen card's visibility conditions are checked with the current state before it is passed over.
@@ -658,9 +668,6 @@ export class RotatingCard extends LitElement {
     /** A swipe or a tap on a dot gives the shown card a fresh run, longer by the wait the config gives. */
     private _holdAfterTouch(): void {
         this._holdMs = this._settings!.resumeAfter * 1000;
-        // The running timer is dropped first, as a pause would keep what was left of it.
-        window.clearTimeout(this._timer);
-        this._timer = undefined;
         this._schedule(true);
     }
 
