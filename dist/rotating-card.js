@@ -2221,6 +2221,7 @@ var RotatingCard = class extends i4 {
     } else {
       this._editorChoice = void 0;
     }
+    this._holdMs = 0;
     this._schedule(true);
   }
 };

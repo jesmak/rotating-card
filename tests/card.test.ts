@@ -831,6 +831,20 @@ describe("the editor's preview", () => {
         expect(seconds()).toBe("10 s");
     });
 
+    it("leaves the wait after a tap out of the time of the card whose tab is chosen next", async () => {
+        const element = await mount({ interval: 10, countdown: true, swipe: true, resume_after: 30, effect: "none" });
+        element.preview = true;
+        await element.updateComplete;
+        const seconds = () => element.shadowRoot!.querySelector(".countdown")!.textContent!.trim();
+        element.shadowRoot!.querySelectorAll<HTMLButtonElement>("button.dot")[2].click();
+        await element.updateComplete;
+        await endTransition(element, 2, "opacity");
+        expect(seconds()).toBe("40 s");
+        select(cards(3), 1);
+        await element.updateComplete;
+        expect(seconds()).toBe("10 s");
+    });
+
     // Home Assistant makes a new preview on every change in the editor, and tells it that it is one only after its config.
     it("shows the chosen tab's card in a new preview, made after the tab was chosen", async () => {
         select(cards(3), 1);

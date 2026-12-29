@@ -733,6 +733,7 @@ export class RotatingCard extends LitElement {
         } else {
             this._editorChoice = undefined;
         }
+        this._holdMs = 0;
         this._schedule(true);
     }
 
